@@ -1,0 +1,735 @@
+# Change Log
+
+All notable changes to this project will be documented in this file.
+See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+## [0.4.3](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.4.3) (2026-03-05)
+
+
+### Bug Fixes
+
+* Allow create-id to auto-create wallet ([#102](https://github.com/archetech/archon/issues/102)) ([#103](https://github.com/archetech/archon/issues/103)) ([bb6bc7a](https://github.com/archetech/archon/commit/bb6bc7a57d6bcfed679812b8489ab43ab9f10731)), closes [#53](https://github.com/archetech/archon/issues/53)
+* Better error message for missing wallet ([#53](https://github.com/archetech/archon/issues/53)) ([1a8dad0](https://github.com/archetech/archon/commit/1a8dad05a8a1eafb5d89e88224b913657d1f0530))
+* Incorrect passphrase on react-wallet ([#97](https://github.com/archetech/archon/issues/97)) ([5ce0523](https://github.com/archetech/archon/commit/5ce05238ecb2dd6e5a4a647ab0429a9cf9bdb6a4))
+
+
+### Features
+
+* Add ARCHON_ADMIN_API_KEY support to CLI docker container ([#128](https://github.com/archetech/archon/issues/128)) ([#131](https://github.com/archetech/archon/issues/131)) ([8526717](https://github.com/archetech/archon/commit/8526717c50b6fb71b3812fe9cd7867051d134c53))
+* Add change-passphrase command ([#111](https://github.com/archetech/archon/issues/111)) ([#112](https://github.com/archetech/archon/issues/112)) ([b6b24bb](https://github.com/archetech/archon/commit/b6b24bb6c32da91edebcf85e1212420975da70ed))
+* Add decodeLightningInvoice to Keymaster ([#146](https://github.com/archetech/archon/issues/146)) ([2ed4139](https://github.com/archetech/archon/commit/2ed4139f3ae548b21ca509877f3b05d3ce68f1b6)), closes [#145](https://github.com/archetech/archon/issues/145)
+* Add Lightning tab to web clients ([#148](https://github.com/archetech/archon/issues/148)) ([73ed52e](https://github.com/archetech/archon/commit/73ed52ea0da92b391fa53a92ba2c671f91912bbd)), closes [#147](https://github.com/archetech/archon/issues/147) [#147](https://github.com/archetech/archon/issues/147) [#147](https://github.com/archetech/archon/issues/147) [#147](https://github.com/archetech/archon/issues/147)
+* Add Lightning wallet support via LNbits integration ([#136](https://github.com/archetech/archon/issues/136)) ([#140](https://github.com/archetech/archon/issues/140)) ([4d99d5a](https://github.com/archetech/archon/commit/4d99d5ab8da20897e5aecf8557b271c3b1779d45))
+* Add nostr support ([#133](https://github.com/archetech/archon/issues/133)) ([3591d62](https://github.com/archetech/archon/commit/3591d6281bf29c5e98e761e7ad56a7abf78a4106)), closes [#87](https://github.com/archetech/archon/issues/87)
+* Added update-credential to agent CLI ([#66](https://github.com/archetech/archon/issues/66)) ([002fce1](https://github.com/archetech/archon/commit/002fce1dcf2edb8c621eb77501cdf0abeed90484))
+* Adds dmail commands to agent CLI ([#67](https://github.com/archetech/archon/issues/67)) ([c5648b3](https://github.com/archetech/archon/commit/c5648b32b9c468e7dd2ead8225cbfc8ba28f929b))
+* Adds get-property command to CLI ([#73](https://github.com/archetech/archon/issues/73)) ([310d7fe](https://github.com/archetech/archon/commit/310d7fe5d95976b8ca37ec12b7d6dc16cc52f65a))
+* Adds view-credential command ([#96](https://github.com/archetech/archon/issues/96)) ([560a472](https://github.com/archetech/archon/commit/560a4727679a2b0e7154e26aef6ff3370b616d6c))
+* Adopt W3C JWE standard for encryption ([#90](https://github.com/archetech/archon/issues/90)) ([2321ca7](https://github.com/archetech/archon/commit/2321ca7fd6e074bac1f4b8fa7c12e58d4b45b181))
+* Allow any URI as credentialSubject.id per W3C VC Data Model v2 ([#92](https://github.com/archetech/archon/issues/92)) ([80d9f29](https://github.com/archetech/archon/commit/80d9f29a9653a93c19356c499512682794d270ce))
+* Display Lightning payment history ([#164](https://github.com/archetech/archon/issues/164)) ([#165](https://github.com/archetech/archon/issues/165)) ([c8ec283](https://github.com/archetech/archon/commit/c8ec2835b0cde542c71e02fdb7fc55c3d46a81d1))
+* Lightning zap — send sats to a DID ([#155](https://github.com/archetech/archon/issues/155)) ([39d7ee3](https://github.com/archetech/archon/commit/39d7ee3242973ace494e45f636ca12fe78d911ab)), closes [#154](https://github.com/archetech/archon/issues/154)
+* Refactor polls to use vault-based architecture ([#88](https://github.com/archetech/archon/issues/88)) ([#100](https://github.com/archetech/archon/issues/100)) ([8fa9eef](https://github.com/archetech/archon/commit/8fa9eef5230daf853c6f29194b72bbbec5de041a)), closes [#1](https://github.com/archetech/archon/issues/1) [#7](https://github.com/archetech/archon/issues/7) [#8](https://github.com/archetech/archon/issues/8) [#6](https://github.com/archetech/archon/issues/6) [#5](https://github.com/archetech/archon/issues/5) [#9](https://github.com/archetech/archon/issues/9)
+* Support LUD-16 Lightning Addresses in zapLightning ([#168](https://github.com/archetech/archon/issues/168)) ([f81457e](https://github.com/archetech/archon/commit/f81457e058c1ed99b54dafa463c48353a95d99b0)), closes [#160](https://github.com/archetech/archon/issues/160) [#160](https://github.com/archetech/archon/issues/160)
+* V2 groups — promote name, add version field ([#109](https://github.com/archetech/archon/issues/109)) ([#132](https://github.com/archetech/archon/issues/132)) ([f04855d](https://github.com/archetech/archon/commit/f04855dac48a9a040c10143305029fb2d9c4c9ee))
+
+
+
+# 0.2.0 (2026-02-04)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+* getVaultItem failed for small vault items ([#45](https://github.com/archetech/archon/issues/45)) ([a6fdd52](https://github.com/archetech/archon/commit/a6fdd5233ae2013879b28252d322e392211a59c2))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+* Adds CLI to keymaster package ([#39](https://github.com/archetech/archon/issues/39)) ([894ce73](https://github.com/archetech/archon/commit/894ce732f5beaca37bb90ace6b760b8e80aba3e9))
+* Improve DTG credential support ([#48](https://github.com/archetech/archon/issues/48)) ([fb7e245](https://github.com/archetech/archon/commit/fb7e24538d93f36a310a36040e1608052969aba6))
+
+
+
+
+
+## [0.4.2](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.4.2) (2026-03-04)
+
+
+### Bug Fixes
+
+* Allow create-id to auto-create wallet ([#102](https://github.com/archetech/archon/issues/102)) ([#103](https://github.com/archetech/archon/issues/103)) ([bb6bc7a](https://github.com/archetech/archon/commit/bb6bc7a57d6bcfed679812b8489ab43ab9f10731)), closes [#53](https://github.com/archetech/archon/issues/53)
+* Better error message for missing wallet ([#53](https://github.com/archetech/archon/issues/53)) ([1a8dad0](https://github.com/archetech/archon/commit/1a8dad05a8a1eafb5d89e88224b913657d1f0530))
+* Incorrect passphrase on react-wallet ([#97](https://github.com/archetech/archon/issues/97)) ([5ce0523](https://github.com/archetech/archon/commit/5ce05238ecb2dd6e5a4a647ab0429a9cf9bdb6a4))
+
+
+### Features
+
+* Add ARCHON_ADMIN_API_KEY support to CLI docker container ([#128](https://github.com/archetech/archon/issues/128)) ([#131](https://github.com/archetech/archon/issues/131)) ([8526717](https://github.com/archetech/archon/commit/8526717c50b6fb71b3812fe9cd7867051d134c53))
+* Add change-passphrase command ([#111](https://github.com/archetech/archon/issues/111)) ([#112](https://github.com/archetech/archon/issues/112)) ([b6b24bb](https://github.com/archetech/archon/commit/b6b24bb6c32da91edebcf85e1212420975da70ed))
+* Add decodeLightningInvoice to Keymaster ([#146](https://github.com/archetech/archon/issues/146)) ([2ed4139](https://github.com/archetech/archon/commit/2ed4139f3ae548b21ca509877f3b05d3ce68f1b6)), closes [#145](https://github.com/archetech/archon/issues/145)
+* Add Lightning tab to web clients ([#148](https://github.com/archetech/archon/issues/148)) ([73ed52e](https://github.com/archetech/archon/commit/73ed52ea0da92b391fa53a92ba2c671f91912bbd)), closes [#147](https://github.com/archetech/archon/issues/147) [#147](https://github.com/archetech/archon/issues/147) [#147](https://github.com/archetech/archon/issues/147) [#147](https://github.com/archetech/archon/issues/147)
+* Add Lightning wallet support via LNbits integration ([#136](https://github.com/archetech/archon/issues/136)) ([#140](https://github.com/archetech/archon/issues/140)) ([4d99d5a](https://github.com/archetech/archon/commit/4d99d5ab8da20897e5aecf8557b271c3b1779d45))
+* Add nostr support ([#133](https://github.com/archetech/archon/issues/133)) ([3591d62](https://github.com/archetech/archon/commit/3591d6281bf29c5e98e761e7ad56a7abf78a4106)), closes [#87](https://github.com/archetech/archon/issues/87)
+* Added update-credential to agent CLI ([#66](https://github.com/archetech/archon/issues/66)) ([002fce1](https://github.com/archetech/archon/commit/002fce1dcf2edb8c621eb77501cdf0abeed90484))
+* Adds dmail commands to agent CLI ([#67](https://github.com/archetech/archon/issues/67)) ([c5648b3](https://github.com/archetech/archon/commit/c5648b32b9c468e7dd2ead8225cbfc8ba28f929b))
+* Adds get-property command to CLI ([#73](https://github.com/archetech/archon/issues/73)) ([310d7fe](https://github.com/archetech/archon/commit/310d7fe5d95976b8ca37ec12b7d6dc16cc52f65a))
+* Adds view-credential command ([#96](https://github.com/archetech/archon/issues/96)) ([560a472](https://github.com/archetech/archon/commit/560a4727679a2b0e7154e26aef6ff3370b616d6c))
+* Adopt W3C JWE standard for encryption ([#90](https://github.com/archetech/archon/issues/90)) ([2321ca7](https://github.com/archetech/archon/commit/2321ca7fd6e074bac1f4b8fa7c12e58d4b45b181))
+* Allow any URI as credentialSubject.id per W3C VC Data Model v2 ([#92](https://github.com/archetech/archon/issues/92)) ([80d9f29](https://github.com/archetech/archon/commit/80d9f29a9653a93c19356c499512682794d270ce))
+* Lightning zap — send sats to a DID ([#155](https://github.com/archetech/archon/issues/155)) ([39d7ee3](https://github.com/archetech/archon/commit/39d7ee3242973ace494e45f636ca12fe78d911ab)), closes [#154](https://github.com/archetech/archon/issues/154)
+* Refactor polls to use vault-based architecture ([#88](https://github.com/archetech/archon/issues/88)) ([#100](https://github.com/archetech/archon/issues/100)) ([8fa9eef](https://github.com/archetech/archon/commit/8fa9eef5230daf853c6f29194b72bbbec5de041a)), closes [#1](https://github.com/archetech/archon/issues/1) [#7](https://github.com/archetech/archon/issues/7) [#8](https://github.com/archetech/archon/issues/8) [#6](https://github.com/archetech/archon/issues/6) [#5](https://github.com/archetech/archon/issues/5) [#9](https://github.com/archetech/archon/issues/9)
+* V2 groups — promote name, add version field ([#109](https://github.com/archetech/archon/issues/109)) ([#132](https://github.com/archetech/archon/issues/132)) ([f04855d](https://github.com/archetech/archon/commit/f04855dac48a9a040c10143305029fb2d9c4c9ee))
+
+
+
+# 0.2.0 (2026-02-04)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+* getVaultItem failed for small vault items ([#45](https://github.com/archetech/archon/issues/45)) ([a6fdd52](https://github.com/archetech/archon/commit/a6fdd5233ae2013879b28252d322e392211a59c2))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+* Adds CLI to keymaster package ([#39](https://github.com/archetech/archon/issues/39)) ([894ce73](https://github.com/archetech/archon/commit/894ce732f5beaca37bb90ace6b760b8e80aba3e9))
+* Improve DTG credential support ([#48](https://github.com/archetech/archon/issues/48)) ([fb7e245](https://github.com/archetech/archon/commit/fb7e24538d93f36a310a36040e1608052969aba6))
+
+
+
+
+
+## [0.4.1](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.4.1) (2026-02-21)
+
+
+### Bug Fixes
+
+* Allow create-id to auto-create wallet ([#102](https://github.com/archetech/archon/issues/102)) ([#103](https://github.com/archetech/archon/issues/103)) ([bb6bc7a](https://github.com/archetech/archon/commit/bb6bc7a57d6bcfed679812b8489ab43ab9f10731)), closes [#53](https://github.com/archetech/archon/issues/53)
+* Better error message for missing wallet ([#53](https://github.com/archetech/archon/issues/53)) ([1a8dad0](https://github.com/archetech/archon/commit/1a8dad05a8a1eafb5d89e88224b913657d1f0530))
+* Incorrect passphrase on react-wallet ([#97](https://github.com/archetech/archon/issues/97)) ([5ce0523](https://github.com/archetech/archon/commit/5ce05238ecb2dd6e5a4a647ab0429a9cf9bdb6a4))
+
+
+### Features
+
+* Add change-passphrase command ([#111](https://github.com/archetech/archon/issues/111)) ([#112](https://github.com/archetech/archon/issues/112)) ([b6b24bb](https://github.com/archetech/archon/commit/b6b24bb6c32da91edebcf85e1212420975da70ed))
+* Added update-credential to agent CLI ([#66](https://github.com/archetech/archon/issues/66)) ([002fce1](https://github.com/archetech/archon/commit/002fce1dcf2edb8c621eb77501cdf0abeed90484))
+* Adds dmail commands to agent CLI ([#67](https://github.com/archetech/archon/issues/67)) ([c5648b3](https://github.com/archetech/archon/commit/c5648b32b9c468e7dd2ead8225cbfc8ba28f929b))
+* Adds get-property command to CLI ([#73](https://github.com/archetech/archon/issues/73)) ([310d7fe](https://github.com/archetech/archon/commit/310d7fe5d95976b8ca37ec12b7d6dc16cc52f65a))
+* Adds view-credential command ([#96](https://github.com/archetech/archon/issues/96)) ([560a472](https://github.com/archetech/archon/commit/560a4727679a2b0e7154e26aef6ff3370b616d6c))
+* Adopt W3C JWE standard for encryption ([#90](https://github.com/archetech/archon/issues/90)) ([2321ca7](https://github.com/archetech/archon/commit/2321ca7fd6e074bac1f4b8fa7c12e58d4b45b181))
+* Allow any URI as credentialSubject.id per W3C VC Data Model v2 ([#92](https://github.com/archetech/archon/issues/92)) ([80d9f29](https://github.com/archetech/archon/commit/80d9f29a9653a93c19356c499512682794d270ce))
+* Refactor polls to use vault-based architecture ([#88](https://github.com/archetech/archon/issues/88)) ([#100](https://github.com/archetech/archon/issues/100)) ([8fa9eef](https://github.com/archetech/archon/commit/8fa9eef5230daf853c6f29194b72bbbec5de041a)), closes [#1](https://github.com/archetech/archon/issues/1) [#7](https://github.com/archetech/archon/issues/7) [#8](https://github.com/archetech/archon/issues/8) [#6](https://github.com/archetech/archon/issues/6) [#5](https://github.com/archetech/archon/issues/5) [#9](https://github.com/archetech/archon/issues/9)
+
+
+
+# 0.2.0 (2026-02-04)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+* getVaultItem failed for small vault items ([#45](https://github.com/archetech/archon/issues/45)) ([a6fdd52](https://github.com/archetech/archon/commit/a6fdd5233ae2013879b28252d322e392211a59c2))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+* Adds CLI to keymaster package ([#39](https://github.com/archetech/archon/issues/39)) ([894ce73](https://github.com/archetech/archon/commit/894ce732f5beaca37bb90ace6b760b8e80aba3e9))
+* Improve DTG credential support ([#48](https://github.com/archetech/archon/issues/48)) ([fb7e245](https://github.com/archetech/archon/commit/fb7e24538d93f36a310a36040e1608052969aba6))
+
+
+
+
+
+# [0.4.0](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.4.0) (2026-02-20)
+
+
+### Bug Fixes
+
+* Allow create-id to auto-create wallet ([#102](https://github.com/archetech/archon/issues/102)) ([#103](https://github.com/archetech/archon/issues/103)) ([bb6bc7a](https://github.com/archetech/archon/commit/bb6bc7a57d6bcfed679812b8489ab43ab9f10731)), closes [#53](https://github.com/archetech/archon/issues/53)
+* Better error message for missing wallet ([#53](https://github.com/archetech/archon/issues/53)) ([1a8dad0](https://github.com/archetech/archon/commit/1a8dad05a8a1eafb5d89e88224b913657d1f0530))
+* Incorrect passphrase on react-wallet ([#97](https://github.com/archetech/archon/issues/97)) ([5ce0523](https://github.com/archetech/archon/commit/5ce05238ecb2dd6e5a4a647ab0429a9cf9bdb6a4))
+
+
+### Features
+
+* Added update-credential to agent CLI ([#66](https://github.com/archetech/archon/issues/66)) ([002fce1](https://github.com/archetech/archon/commit/002fce1dcf2edb8c621eb77501cdf0abeed90484))
+* Adds dmail commands to agent CLI ([#67](https://github.com/archetech/archon/issues/67)) ([c5648b3](https://github.com/archetech/archon/commit/c5648b32b9c468e7dd2ead8225cbfc8ba28f929b))
+* Adds get-property command to CLI ([#73](https://github.com/archetech/archon/issues/73)) ([310d7fe](https://github.com/archetech/archon/commit/310d7fe5d95976b8ca37ec12b7d6dc16cc52f65a))
+* Adds view-credential command ([#96](https://github.com/archetech/archon/issues/96)) ([560a472](https://github.com/archetech/archon/commit/560a4727679a2b0e7154e26aef6ff3370b616d6c))
+* Adopt W3C JWE standard for encryption ([#90](https://github.com/archetech/archon/issues/90)) ([2321ca7](https://github.com/archetech/archon/commit/2321ca7fd6e074bac1f4b8fa7c12e58d4b45b181))
+* Allow any URI as credentialSubject.id per W3C VC Data Model v2 ([#92](https://github.com/archetech/archon/issues/92)) ([80d9f29](https://github.com/archetech/archon/commit/80d9f29a9653a93c19356c499512682794d270ce))
+* Refactor polls to use vault-based architecture ([#88](https://github.com/archetech/archon/issues/88)) ([#100](https://github.com/archetech/archon/issues/100)) ([8fa9eef](https://github.com/archetech/archon/commit/8fa9eef5230daf853c6f29194b72bbbec5de041a)), closes [#1](https://github.com/archetech/archon/issues/1) [#7](https://github.com/archetech/archon/issues/7) [#8](https://github.com/archetech/archon/issues/8) [#6](https://github.com/archetech/archon/issues/6) [#5](https://github.com/archetech/archon/issues/5) [#9](https://github.com/archetech/archon/issues/9)
+
+
+
+# 0.2.0 (2026-02-04)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+* getVaultItem failed for small vault items ([#45](https://github.com/archetech/archon/issues/45)) ([a6fdd52](https://github.com/archetech/archon/commit/a6fdd5233ae2013879b28252d322e392211a59c2))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+* Adds CLI to keymaster package ([#39](https://github.com/archetech/archon/issues/39)) ([894ce73](https://github.com/archetech/archon/commit/894ce732f5beaca37bb90ace6b760b8e80aba3e9))
+* Improve DTG credential support ([#48](https://github.com/archetech/archon/issues/48)) ([fb7e245](https://github.com/archetech/archon/commit/fb7e24538d93f36a310a36040e1608052969aba6))
+
+
+
+
+
+## [0.3.10](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.3.10) (2026-02-16)
+
+
+### Bug Fixes
+
+* Better error message for missing wallet ([#53](https://github.com/archetech/archon/issues/53)) ([1a8dad0](https://github.com/archetech/archon/commit/1a8dad05a8a1eafb5d89e88224b913657d1f0530))
+
+
+### Features
+
+* Added update-credential to agent CLI ([#66](https://github.com/archetech/archon/issues/66)) ([002fce1](https://github.com/archetech/archon/commit/002fce1dcf2edb8c621eb77501cdf0abeed90484))
+* Adds dmail commands to agent CLI ([#67](https://github.com/archetech/archon/issues/67)) ([c5648b3](https://github.com/archetech/archon/commit/c5648b32b9c468e7dd2ead8225cbfc8ba28f929b))
+* Adds get-property command to CLI ([#73](https://github.com/archetech/archon/issues/73)) ([310d7fe](https://github.com/archetech/archon/commit/310d7fe5d95976b8ca37ec12b7d6dc16cc52f65a))
+
+
+
+# 0.2.0 (2026-02-04)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+* getVaultItem failed for small vault items ([#45](https://github.com/archetech/archon/issues/45)) ([a6fdd52](https://github.com/archetech/archon/commit/a6fdd5233ae2013879b28252d322e392211a59c2))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+* Adds CLI to keymaster package ([#39](https://github.com/archetech/archon/issues/39)) ([894ce73](https://github.com/archetech/archon/commit/894ce732f5beaca37bb90ace6b760b8e80aba3e9))
+* Improve DTG credential support ([#48](https://github.com/archetech/archon/issues/48)) ([fb7e245](https://github.com/archetech/archon/commit/fb7e24538d93f36a310a36040e1608052969aba6))
+
+
+
+
+
+## [0.3.9](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.3.9) (2026-02-13)
+
+
+### Bug Fixes
+
+* Better error message for missing wallet ([#53](https://github.com/archetech/archon/issues/53)) ([1a8dad0](https://github.com/archetech/archon/commit/1a8dad05a8a1eafb5d89e88224b913657d1f0530))
+* get/set-property now works on any DID, not just assets ([9ace363](https://github.com/archetech/archon/commit/9ace363d20f3b009d948aa6c5f0cb104ba6ff771))
+
+
+### Features
+
+* Added update-credential to agent CLI ([#66](https://github.com/archetech/archon/issues/66)) ([002fce1](https://github.com/archetech/archon/commit/002fce1dcf2edb8c621eb77501cdf0abeed90484))
+* Adds dmail commands to agent CLI ([#67](https://github.com/archetech/archon/issues/67)) ([c5648b3](https://github.com/archetech/archon/commit/c5648b32b9c468e7dd2ead8225cbfc8ba28f929b))
+
+
+
+# 0.2.0 (2026-02-04)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+* getVaultItem failed for small vault items ([#45](https://github.com/archetech/archon/issues/45)) ([a6fdd52](https://github.com/archetech/archon/commit/a6fdd5233ae2013879b28252d322e392211a59c2))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+* Adds CLI to keymaster package ([#39](https://github.com/archetech/archon/issues/39)) ([894ce73](https://github.com/archetech/archon/commit/894ce732f5beaca37bb90ace6b760b8e80aba3e9))
+* Improve DTG credential support ([#48](https://github.com/archetech/archon/issues/48)) ([fb7e245](https://github.com/archetech/archon/commit/fb7e24538d93f36a310a36040e1608052969aba6))
+
+
+
+
+
+## [0.3.8](https://github.com/archetech/archon/compare/@didcid/keymaster@0.3.7...@didcid/keymaster@0.3.8) (2026-02-12)
+
+
+### Features
+
+* Added update-credential to agent CLI ([#66](https://github.com/archetech/archon/issues/66)) ([002fce1](https://github.com/archetech/archon/commit/002fce1dcf2edb8c621eb77501cdf0abeed90484))
+
+
+
+
+
+## [0.3.7](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.3.7) (2026-02-12)
+
+
+### Bug Fixes
+
+* Better error message for missing wallet ([#53](https://github.com/archetech/archon/issues/53)) ([1a8dad0](https://github.com/archetech/archon/commit/1a8dad05a8a1eafb5d89e88224b913657d1f0530))
+
+
+
+# 0.2.0 (2026-02-04)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+* getVaultItem failed for small vault items ([#45](https://github.com/archetech/archon/issues/45)) ([a6fdd52](https://github.com/archetech/archon/commit/a6fdd5233ae2013879b28252d322e392211a59c2))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+* Adds CLI to keymaster package ([#39](https://github.com/archetech/archon/issues/39)) ([894ce73](https://github.com/archetech/archon/commit/894ce732f5beaca37bb90ace6b760b8e80aba3e9))
+* Improve DTG credential support ([#48](https://github.com/archetech/archon/issues/48)) ([fb7e245](https://github.com/archetech/archon/commit/fb7e24538d93f36a310a36040e1608052969aba6))
+
+
+
+
+
+## [0.3.6](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.3.6) (2026-02-11)
+
+
+### Bug Fixes
+
+* Better error message for missing wallet ([#53](https://github.com/archetech/archon/issues/53)) ([1a8dad0](https://github.com/archetech/archon/commit/1a8dad05a8a1eafb5d89e88224b913657d1f0530))
+
+
+
+# 0.2.0 (2026-02-04)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+* getVaultItem failed for small vault items ([#45](https://github.com/archetech/archon/issues/45)) ([a6fdd52](https://github.com/archetech/archon/commit/a6fdd5233ae2013879b28252d322e392211a59c2))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+* Adds CLI to keymaster package ([#39](https://github.com/archetech/archon/issues/39)) ([894ce73](https://github.com/archetech/archon/commit/894ce732f5beaca37bb90ace6b760b8e80aba3e9))
+* Improve DTG credential support ([#48](https://github.com/archetech/archon/issues/48)) ([fb7e245](https://github.com/archetech/archon/commit/fb7e24538d93f36a310a36040e1608052969aba6))
+
+
+
+
+
+## [0.3.5](https://github.com/archetech/archon/compare/@didcid/keymaster@0.3.4...@didcid/keymaster@0.3.5) (2026-02-09)
+
+**Note:** Version bump only for package @didcid/keymaster
+
+
+
+
+
+## [0.3.4](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.3.4) (2026-02-09)
+
+
+
+# 0.2.0 (2026-02-04)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+* getVaultItem failed for small vault items ([#45](https://github.com/archetech/archon/issues/45)) ([a6fdd52](https://github.com/archetech/archon/commit/a6fdd5233ae2013879b28252d322e392211a59c2))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+* Adds CLI to keymaster package ([#39](https://github.com/archetech/archon/issues/39)) ([894ce73](https://github.com/archetech/archon/commit/894ce732f5beaca37bb90ace6b760b8e80aba3e9))
+* Improve DTG credential support ([#48](https://github.com/archetech/archon/issues/48)) ([fb7e245](https://github.com/archetech/archon/commit/fb7e24538d93f36a310a36040e1608052969aba6))
+
+
+
+
+
+## [0.3.3](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.3.3) (2026-02-02)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+* Adds CLI to keymaster package ([#39](https://github.com/archetech/archon/issues/39)) ([894ce73](https://github.com/archetech/archon/commit/894ce732f5beaca37bb90ace6b760b8e80aba3e9))
+
+
+
+
+
+## [0.3.2](https://github.com/archetech/archon/compare/@didcid/keymaster@0.3.1...@didcid/keymaster@0.3.2) (2026-01-30)
+
+**Note:** Version bump only for package @didcid/keymaster
+
+
+
+
+
+## [0.3.1](https://github.com/archetech/archon/compare/@didcid/keymaster@0.3.0...@didcid/keymaster@0.3.1) (2026-01-30)
+
+**Note:** Version bump only for package @didcid/keymaster
+
+
+
+
+
+# [0.3.0](https://github.com/archetech/archon/compare/@didcid/keymaster@0.2.0...@didcid/keymaster@0.3.0) (2026-01-30)
+
+
+### Bug Fixes
+
+* Fix for duplicate credential types ([#37](https://github.com/archetech/archon/issues/37)) ([9613c46](https://github.com/archetech/archon/commit/9613c469a69b8c610df12bd64bea264a7cb6f8a9))
+
+
+### Features
+
+* Added import schema pack ([#29](https://github.com/archetech/archon/issues/29)) ([4af8acf](https://github.com/archetech/archon/commit/4af8acf4e9c15b36319f65f6a5b59a0c2c4bf2df))
+
+
+
+
+
+# [0.2.0](https://github.com/archetech/archon/compare/@didcid/keymaster@0.1.3...@didcid/keymaster@0.2.0) (2026-01-22)
+
+**Note:** Version bump only for package @didcid/keymaster
+
+
+
+
+
+## 0.1.3 (2026-01-21)
+
+
+### Bug Fixes
+
+* add typings for CommonJS ([#852](https://github.com/archetech/archon/issues/852)) ([736f817](https://github.com/archetech/archon/commit/736f81727fb9ec09512cfccab486ec3686843e35))
+* Added GroupVault versioning ([#865](https://github.com/archetech/archon/issues/865)) ([f7c4e25](https://github.com/archetech/archon/commit/f7c4e25e4ca8670ed0106916672b140b0f38a874))
+* Adds error handling to getGroupVaultItem ([#863](https://github.com/archetech/archon/issues/863)) ([a4303fd](https://github.com/archetech/archon/commit/a4303fd8e8ef477d0a9c523b2d4fbaf671c7f370))
+* backup-id CLI command ([#727](https://github.com/archetech/archon/issues/727)) ([5b37959](https://github.com/archetech/archon/commit/5b37959a61d64bde4b0a437f1541599269e7180f))
+* CLI rotate-keys command ([#743](https://github.com/archetech/archon/issues/743)) ([1ee7233](https://github.com/archetech/archon/commit/1ee72333241c45aab3d802637c1d959965b4f594))
+* Confirmation delay on hyperswarm registry ([#490](https://github.com/archetech/archon/issues/490)) ([9ce8d7f](https://github.com/archetech/archon/commit/9ce8d7ff89581e00395e191db6bfa7d9ff39459e))
+* correct option arg type ([#848](https://github.com/archetech/archon/issues/848)) ([c0371c8](https://github.com/archetech/archon/commit/c0371c8a6fe95adf4d998d903cacee368c493438))
+* create-schema-template command ([#738](https://github.com/archetech/archon/issues/738)) ([9ae586d](https://github.com/archetech/archon/commit/9ae586d431111c27cebf9791c304f4c43a53e1da))
+* Distinguish group name and DID name in createGroup ([#783](https://github.com/archetech/archon/issues/783)) ([6d7c68e](https://github.com/archetech/archon/commit/6d7c68ef934766431f712f446018a1d5f28dc259))
+* Don't add ephemeral DIDs to wallet ([#509](https://github.com/archetech/archon/issues/509)) ([0a156fb](https://github.com/archetech/archon/commit/0a156fbb98a7c44b7b7dfbcb76a52d9cdcd365d7))
+* GroupVault handles key rotation ([#849](https://github.com/archetech/archon/issues/849)) ([c367990](https://github.com/archetech/archon/commit/c367990ba59d33a73bf8bb6478c5ef3719d3ba9c))
+* Improve keymaster test performance ([#10](https://github.com/archetech/archon/issues/10)) ([e004624](https://github.com/archetech/archon/commit/e0046242f42ba2362417f8eecb7dc876899b2ba6))
+* Recover ID for server wallet ([#570](https://github.com/archetech/archon/issues/570)) ([76feaad](https://github.com/archetech/archon/commit/76feaad2812d3cdc87fb13e941fb7ed112c66304))
+* Reject bad DIDs in importEvent ([#616](https://github.com/archetech/archon/issues/616)) ([d0ca77b](https://github.com/archetech/archon/commit/d0ca77b92b8320c7018cb7abb03977e1cb74c263))
+* remove non-types entries from types export ([#891](https://github.com/archetech/archon/issues/891)) ([0a42aad](https://github.com/archetech/archon/commit/0a42aad175aee3804857d08737f0bbb315353d05))
+* response DIDs should be ephemeral ([#340](https://github.com/archetech/archon/issues/340)) ([5eadb49](https://github.com/archetech/archon/commit/5eadb49135739d5e05e4768c326a015afe2dc7d1))
+
+
+### Code Refactoring
+
+* keymaster API ([#533](https://github.com/archetech/archon/issues/533)) ([6be419b](https://github.com/archetech/archon/commit/6be419bb4ef4437d1b0773e612b1ebce50ac7490))
+
+
+### Features
+
+* add DID list to extension ([#561](https://github.com/archetech/archon/issues/561)) ([4193ac0](https://github.com/archetech/archon/commit/4193ac00df1fdda6209437f9b71ee334966a27dd))
+* add group tab to Chrome browser extension ([#654](https://github.com/archetech/archon/issues/654)) ([3362fa6](https://github.com/archetech/archon/commit/3362fa6b74f5228a0a603e9933a8a5341fc6b663))
+* Add image assets to keymaster ([#699](https://github.com/archetech/archon/issues/699)) ([304b159](https://github.com/archetech/archon/commit/304b1598b9c243a3503bb5389db9947bfb2fb0c3))
+* Add image assets to server wallet ([#716](https://github.com/archetech/archon/issues/716)) ([180a120](https://github.com/archetech/archon/commit/180a120e6d67c3274b5cd30f28be7247ae59172f))
+* Add images to web wallet ([#710](https://github.com/archetech/archon/issues/710)) ([b312f1c](https://github.com/archetech/archon/commit/b312f1c4da459d5ec9e1c7858310fb1a7d7e697b))
+* Add keymaster server wallet database support ([#559](https://github.com/archetech/archon/issues/559)) ([74a66f3](https://github.com/archetech/archon/commit/74a66f37eef678a419a7954ad3e0fdc7aece08c0))
+* Add MIME types to image and document assets ([#875](https://github.com/archetech/archon/issues/875)) ([5aeb1ff](https://github.com/archetech/archon/commit/5aeb1ff7ac000baec6f07d972c2d4d49a45fb079))
+* add polls to web wallet ([#944](https://github.com/archetech/archon/issues/944)) ([6fcc3f2](https://github.com/archetech/archon/commit/6fcc3f214e03a55b15c3e5aef97c73b00c5b9a25))
+* Add shared logins to group vaults ([#867](https://github.com/archetech/archon/issues/867)) ([b732d76](https://github.com/archetech/archon/commit/b732d76ee64830e559a1f88604d83b1a38609c01))
+* Added didResolutionMetadata ([#1104](https://github.com/archetech/archon/issues/1104)) ([4e831e7](https://github.com/archetech/archon/commit/4e831e7825571a57d9afa6a0aee43e475c506481))
+* Added includeHash option to encryptMessage ([#450](https://github.com/archetech/archon/issues/450)) ([26e0048](https://github.com/archetech/archon/commit/26e00486fcb164af6780beca8dd914b0ef9d9c1c))
+* Added KC_DEFAULT_REGISTRY to config ([#519](https://github.com/archetech/archon/issues/519)) ([821ab78](https://github.com/archetech/archon/commit/821ab7825ca98e6da3129403fe8de340df33aee9))
+* Added name to createAsset options ([#741](https://github.com/archetech/archon/issues/741)) ([ba4f3ca](https://github.com/archetech/archon/commit/ba4f3cac540ca4254679ae02bb540104f925cbdd))
+* Added npm packages ([#323](https://github.com/archetech/archon/issues/323)) ([0c97b0e](https://github.com/archetech/archon/commit/0c97b0ece69000263aebfa73a1dca3b4403f18d0))
+* Added poll methods to KeymasterClient ([#529](https://github.com/archetech/archon/issues/529)) ([5f4ffcd](https://github.com/archetech/archon/commit/5f4ffcd9255382972c61866b875f5fe67631d68b))
+* Added renameId ([#578](https://github.com/archetech/archon/issues/578)) ([23ec981](https://github.com/archetech/archon/commit/23ec981ba57c726fc8cc3d12cfd18631d0a13637))
+* Added retries to create/verifyResponse ([#333](https://github.com/archetech/archon/issues/333)) ([81d130d](https://github.com/archetech/archon/commit/81d130d6bf3ef3cebbb492db2675210a45d9019e))
+* Added support for notices including credentials ([#1061](https://github.com/archetech/archon/issues/1061)) ([068cbce](https://github.com/archetech/archon/commit/068cbce13adc82e6ad1a544106d59fc1d7516023))
+* Added updateAsset to keymaster API ([#585](https://github.com/archetech/archon/issues/585)) ([856555d](https://github.com/archetech/archon/commit/856555d03fda429ff7452c457fef8b9a313e1aa8))
+* Added versionId to metadata ([#527](https://github.com/archetech/archon/issues/527)) ([d715502](https://github.com/archetech/archon/commit/d715502f95977b20da8b09bf48f74700280c82d2))
+* Added wallet cache ([#477](https://github.com/archetech/archon/issues/477)) ([e81f71c](https://github.com/archetech/archon/commit/e81f71c9d34933e5a9fd6b2a69f3e06531c08ae3))
+* Adds ability to mark dmails as read or unread ([#967](https://github.com/archetech/archon/issues/967)) ([b6af9ab](https://github.com/archetech/archon/commit/b6af9ab7321556e96364c051b0dba130cd1d7785))
+* Adds ability to send credential ([#1064](https://github.com/archetech/archon/issues/1064)) ([ebb39d2](https://github.com/archetech/archon/commit/ebb39d26f98ac42cd3b7c39415d95a654716cc6e))
+* Adds cc list to dmail ([#927](https://github.com/archetech/archon/issues/927)) ([accacd9](https://github.com/archetech/archon/commit/accacd95ac22f0dfe3cfc9f683e856a961da5dc0))
+* Adds clone-asset command ([#730](https://github.com/archetech/archon/issues/730)) ([6e9f609](https://github.com/archetech/archon/commit/6e9f609354c8974d154c6dc6514881136be7950a))
+* Adds dmail attachments ([#949](https://github.com/archetech/archon/issues/949)) ([e758177](https://github.com/archetech/archon/commit/e758177a352acdab3e34dcee7db84bbeec7debaa))
+* Adds dmail folders ([#933](https://github.com/archetech/archon/issues/933)) ([7a7d175](https://github.com/archetech/archon/commit/7a7d1755c7576da7640fe91a5183d3865c20d6b0))
+* Adds dmail forward, reply, reply-all ([#934](https://github.com/archetech/archon/issues/934)) ([842d572](https://github.com/archetech/archon/commit/842d57254f4b0f0193871d98f14d5053fa1ce4d9))
+* Adds dmail reply links ([#988](https://github.com/archetech/archon/issues/988)) ([023e651](https://github.com/archetech/archon/commit/023e651bb6b931ba4528e93180719e7374fc8e5d))
+* Adds dmail revocation ([#961](https://github.com/archetech/archon/issues/961)) ([efb3371](https://github.com/archetech/archon/commit/efb3371f2ffcbf2deb3e3fe84c8ce3aa68e7759f))
+* Adds dmail to the web wallet ([#886](https://github.com/archetech/archon/issues/886)) ([2255631](https://github.com/archetech/archon/commit/2255631dbe7e8722725e9bb6a8c0eaee0416c080))
+* Adds document assets to keymaster ([#775](https://github.com/archetech/archon/issues/775)) ([f87ceae](https://github.com/archetech/archon/commit/f87ceaec8e584e41ff19d352970dbeff64e089f5))
+* Adds GroupVault DID type ([#827](https://github.com/archetech/archon/issues/827)) ([7ae9a7e](https://github.com/archetech/archon/commit/7ae9a7e3f0d642050b10cfeb5d139a223999fc4b)), closes [#823](https://github.com/archetech/archon/issues/823) [#825](https://github.com/archetech/archon/issues/825)
+* Adds GroupVault option for secret members ([#850](https://github.com/archetech/archon/issues/850)) ([19cb01b](https://github.com/archetech/archon/commit/19cb01b322f50a5038102ac45daa6e2704b5506b))
+* Adds IPFS package and service ([#398](https://github.com/archetech/archon/issues/398)) ([e12f4d5](https://github.com/archetech/archon/commit/e12f4d56610926261df6e91fd63a1443a88a7219))
+* Adds local storage for GroupVaults ([#920](https://github.com/archetech/archon/issues/920)) ([5cec685](https://github.com/archetech/archon/commit/5cec6857dc8cec2e1ba073904711097e8f1716ba))
+* Adds notice asset type ([#901](https://github.com/archetech/archon/issues/901)) ([664d2e8](https://github.com/archetech/archon/commit/664d2e87e2ff5462ba6300cd60929ba5ac2e22f5))
+* Adds timestamps to DID metadata ([#786](https://github.com/archetech/archon/issues/786)) ([3a6dc7a](https://github.com/archetech/archon/commit/3a6dc7aa067792123f0f0fcf22e7b79191404807))
+* Adds transfer-asset command ([#722](https://github.com/archetech/archon/issues/722)) ([ab1c48b](https://github.com/archetech/archon/commit/ab1c48b1d792a1c225140376f8b3a8131f36507c))
+* Adds update-image command to CLI ([#745](https://github.com/archetech/archon/issues/745)) ([e346b8f](https://github.com/archetech/archon/commit/e346b8fdc609959acd716c6f8e0d6821083b9f46))
+* Adds vaults to web wallet assets ([#858](https://github.com/archetech/archon/issues/858)) ([6d8bc44](https://github.com/archetech/archon/commit/6d8bc44e1dba9f575632d3f705f225552d1b1bb4))
+* Adds version navigation to web wallet ([#532](https://github.com/archetech/archon/issues/532)) ([6f14f0e](https://github.com/archetech/archon/commit/6f14f0e89c986b01b647c81586537f29231a2d2c))
+* browser extension add polls ([#925](https://github.com/archetech/archon/issues/925)) ([dfb9436](https://github.com/archetech/archon/commit/dfb943629f0bfec66d52609e7928292b11f6db45))
+* Changed updateAsset to merge data ([#768](https://github.com/archetech/archon/issues/768)) ([5df6d26](https://github.com/archetech/archon/commit/5df6d26b4d728e54b90aff27f94156f4b042606a))
+* Chrome browser extension ([#524](https://github.com/archetech/archon/issues/524)) ([32c2727](https://github.com/archetech/archon/commit/32c2727b8a91555273768bf20eafcb7a2b8e5f37))
+* Chrome extension add image and rename DID support ([#734](https://github.com/archetech/archon/issues/734)) ([96ccd51](https://github.com/archetech/archon/commit/96ccd5123da92b4e4ddf2b8bbd72f302efc0b461))
+* Chrome extension complete wallet tab ([#644](https://github.com/archetech/archon/issues/644)) ([78c460b](https://github.com/archetech/archon/commit/78c460b94af1d8a3cf40d56e2ab80ffb8082f980))
+* complete identity tab in Chrome browser extension ([#657](https://github.com/archetech/archon/issues/657)) ([4dbb2d0](https://github.com/archetech/archon/commit/4dbb2d062e32a76191ad6d91c33cf9c451635c73))
+* convert Cipher and common libs to TypeScript ([#680](https://github.com/archetech/archon/issues/680)) ([1af22d0](https://github.com/archetech/archon/commit/1af22d07770388d6f4f613fac4eecf37a6f4c6b8))
+* convert Gatekeeper DB libs to TypeScript ([#678](https://github.com/archetech/archon/issues/678)) ([f34c62a](https://github.com/archetech/archon/commit/f34c62a8ddcaaab97fb8d13fcd1c12aabe088682))
+* convert Gatekeeper lib to TypeScript ([#689](https://github.com/archetech/archon/issues/689)) ([f78b299](https://github.com/archetech/archon/commit/f78b2999e98890b968d0567ba09d47e08d159a18))
+* convert Keymaster to TypeScript ([#709](https://github.com/archetech/archon/issues/709)) ([8381e89](https://github.com/archetech/archon/commit/8381e89f7ca7275df89da04a4962d80acf5e642d))
+* convert KeymasterClient to TypeScript ([#714](https://github.com/archetech/archon/issues/714)) ([6d242fa](https://github.com/archetech/archon/commit/6d242fae2f3044c5f091acb1b908372e7c61a604))
+* Enabled revoke did in web wallets ([#807](https://github.com/archetech/archon/issues/807)) ([ae1fde0](https://github.com/archetech/archon/commit/ae1fde0755d66e5c53be90d823eb74747f032066))
+* Enables wallet metadata ([#1046](https://github.com/archetech/archon/issues/1046)) ([924d43c](https://github.com/archetech/archon/commit/924d43c1732bf26506d784a32de7b7e2c15c0d32))
+* Enables web wallet to transfer asset ([#763](https://github.com/archetech/archon/issues/763)) ([2708dfc](https://github.com/archetech/archon/commit/2708dfca806578feae07c7516634574527bea2fb))
+* encrypt web wallet ([#483](https://github.com/archetech/archon/issues/483)) ([db35216](https://github.com/archetech/archon/commit/db35216e095a139671150973e7985a1b75c1e146))
+* extension add upload wallet feature ([#542](https://github.com/archetech/archon/issues/542)) ([4cdad2e](https://github.com/archetech/archon/commit/4cdad2e1c49c81d0136acce34af6047a8aeb84c0))
+* implement CJS and ESM dual build in packages ([#831](https://github.com/archetech/archon/issues/831)) ([1488744](https://github.com/archetech/archon/commit/1488744146f4f6bef0b23a5a649ad0af2011a99d))
+* Integrates search into refreshNotices ([#911](https://github.com/archetech/archon/issues/911)) ([580ccaf](https://github.com/archetech/archon/commit/580ccaff0fa659cbf544c167c3c9b61d20f470b1))
+* issue credentials via the browser extension ([#577](https://github.com/archetech/archon/issues/577)) ([6d94b4d](https://github.com/archetech/archon/commit/6d94b4d4e84b4793028c855d0e67618694f87062))
+* **issue-1107:** Return Valid MDIP Operation ([#1108](https://github.com/archetech/archon/issues/1108)) ([0e3d5b9](https://github.com/archetech/archon/commit/0e3d5b91e78ed07a8b2aa7104ffb2561c2a6ba0e))
+* publish [@mdip](https://github.com/mdip) packages ([#327](https://github.com/archetech/archon/issues/327)) ([493161c](https://github.com/archetech/archon/commit/493161c05f777defd92278d35443b402e46a571f))
+* Re-enable hash check on operations ([#463](https://github.com/archetech/archon/issues/463)) ([9159d7a](https://github.com/archetech/archon/commit/9159d7a0631c039cce09f558ae2a52de27baff1f))
+* refactor wallet to use decorator pattern for optional encryption ([#479](https://github.com/archetech/archon/issues/479)) ([1318582](https://github.com/archetech/archon/commit/1318582c159a8f5735e070fa32f583500a8cfd8a))
+* Revised update operation spec ([#1](https://github.com/archetech/archon/issues/1)) ([19aa56c](https://github.com/archetech/archon/commit/19aa56c8d4ffd08e07cbc63c98681085b6127573))
+* **sapp858:** add gereateDID and return it from createIdOperation ([#1144](https://github.com/archetech/archon/issues/1144)) ([a6ffb11](https://github.com/archetech/archon/commit/a6ffb11a03fbd9cf5383a81f4aa25f820a35e753))
+* Validate GroupVault item names ([#845](https://github.com/archetech/archon/issues/845)) ([beb8e33](https://github.com/archetech/archon/commit/beb8e33e3895a55b14138118f729fb3bec18802d))
+* Web wallet checks ownership of asset before updating ([#761](https://github.com/archetech/archon/issues/761)) ([e20e6d7](https://github.com/archetech/archon/commit/e20e6d7feec100decdedf8a65c6f3f3df827c188))
+
+
+### BREAKING CHANGES
+
+* keymaster /names/:name now returns DID instead of resolving to docs
+
+
+
+
+
+## 0.1.2 (2026-01-21)
+
+
+### Bug Fixes
+
+* add typings for CommonJS ([#852](https://github.com/archetech/archon/issues/852)) ([736f817](https://github.com/archetech/archon/commit/736f81727fb9ec09512cfccab486ec3686843e35))
+* Added GroupVault versioning ([#865](https://github.com/archetech/archon/issues/865)) ([f7c4e25](https://github.com/archetech/archon/commit/f7c4e25e4ca8670ed0106916672b140b0f38a874))
+* Adds error handling to getGroupVaultItem ([#863](https://github.com/archetech/archon/issues/863)) ([a4303fd](https://github.com/archetech/archon/commit/a4303fd8e8ef477d0a9c523b2d4fbaf671c7f370))
+* backup-id CLI command ([#727](https://github.com/archetech/archon/issues/727)) ([5b37959](https://github.com/archetech/archon/commit/5b37959a61d64bde4b0a437f1541599269e7180f))
+* CLI rotate-keys command ([#743](https://github.com/archetech/archon/issues/743)) ([1ee7233](https://github.com/archetech/archon/commit/1ee72333241c45aab3d802637c1d959965b4f594))
+* Confirmation delay on hyperswarm registry ([#490](https://github.com/archetech/archon/issues/490)) ([9ce8d7f](https://github.com/archetech/archon/commit/9ce8d7ff89581e00395e191db6bfa7d9ff39459e))
+* correct option arg type ([#848](https://github.com/archetech/archon/issues/848)) ([c0371c8](https://github.com/archetech/archon/commit/c0371c8a6fe95adf4d998d903cacee368c493438))
+* create-schema-template command ([#738](https://github.com/archetech/archon/issues/738)) ([9ae586d](https://github.com/archetech/archon/commit/9ae586d431111c27cebf9791c304f4c43a53e1da))
+* Distinguish group name and DID name in createGroup ([#783](https://github.com/archetech/archon/issues/783)) ([6d7c68e](https://github.com/archetech/archon/commit/6d7c68ef934766431f712f446018a1d5f28dc259))
+* Don't add ephemeral DIDs to wallet ([#509](https://github.com/archetech/archon/issues/509)) ([0a156fb](https://github.com/archetech/archon/commit/0a156fbb98a7c44b7b7dfbcb76a52d9cdcd365d7))
+* GroupVault handles key rotation ([#849](https://github.com/archetech/archon/issues/849)) ([c367990](https://github.com/archetech/archon/commit/c367990ba59d33a73bf8bb6478c5ef3719d3ba9c))
+* Improve keymaster test performance ([#10](https://github.com/archetech/archon/issues/10)) ([e004624](https://github.com/archetech/archon/commit/e0046242f42ba2362417f8eecb7dc876899b2ba6))
+* Recover ID for server wallet ([#570](https://github.com/archetech/archon/issues/570)) ([76feaad](https://github.com/archetech/archon/commit/76feaad2812d3cdc87fb13e941fb7ed112c66304))
+* Reject bad DIDs in importEvent ([#616](https://github.com/archetech/archon/issues/616)) ([d0ca77b](https://github.com/archetech/archon/commit/d0ca77b92b8320c7018cb7abb03977e1cb74c263))
+* remove non-types entries from types export ([#891](https://github.com/archetech/archon/issues/891)) ([0a42aad](https://github.com/archetech/archon/commit/0a42aad175aee3804857d08737f0bbb315353d05))
+* response DIDs should be ephemeral ([#340](https://github.com/archetech/archon/issues/340)) ([5eadb49](https://github.com/archetech/archon/commit/5eadb49135739d5e05e4768c326a015afe2dc7d1))
+
+
+### Code Refactoring
+
+* keymaster API ([#533](https://github.com/archetech/archon/issues/533)) ([6be419b](https://github.com/archetech/archon/commit/6be419bb4ef4437d1b0773e612b1ebce50ac7490))
+
+
+### Features
+
+* add DID list to extension ([#561](https://github.com/archetech/archon/issues/561)) ([4193ac0](https://github.com/archetech/archon/commit/4193ac00df1fdda6209437f9b71ee334966a27dd))
+* add group tab to Chrome browser extension ([#654](https://github.com/archetech/archon/issues/654)) ([3362fa6](https://github.com/archetech/archon/commit/3362fa6b74f5228a0a603e9933a8a5341fc6b663))
+* Add image assets to keymaster ([#699](https://github.com/archetech/archon/issues/699)) ([304b159](https://github.com/archetech/archon/commit/304b1598b9c243a3503bb5389db9947bfb2fb0c3))
+* Add image assets to server wallet ([#716](https://github.com/archetech/archon/issues/716)) ([180a120](https://github.com/archetech/archon/commit/180a120e6d67c3274b5cd30f28be7247ae59172f))
+* Add images to web wallet ([#710](https://github.com/archetech/archon/issues/710)) ([b312f1c](https://github.com/archetech/archon/commit/b312f1c4da459d5ec9e1c7858310fb1a7d7e697b))
+* Add keymaster server wallet database support ([#559](https://github.com/archetech/archon/issues/559)) ([74a66f3](https://github.com/archetech/archon/commit/74a66f37eef678a419a7954ad3e0fdc7aece08c0))
+* Add MIME types to image and document assets ([#875](https://github.com/archetech/archon/issues/875)) ([5aeb1ff](https://github.com/archetech/archon/commit/5aeb1ff7ac000baec6f07d972c2d4d49a45fb079))
+* add polls to web wallet ([#944](https://github.com/archetech/archon/issues/944)) ([6fcc3f2](https://github.com/archetech/archon/commit/6fcc3f214e03a55b15c3e5aef97c73b00c5b9a25))
+* Add shared logins to group vaults ([#867](https://github.com/archetech/archon/issues/867)) ([b732d76](https://github.com/archetech/archon/commit/b732d76ee64830e559a1f88604d83b1a38609c01))
+* Added didResolutionMetadata ([#1104](https://github.com/archetech/archon/issues/1104)) ([4e831e7](https://github.com/archetech/archon/commit/4e831e7825571a57d9afa6a0aee43e475c506481))
+* Added includeHash option to encryptMessage ([#450](https://github.com/archetech/archon/issues/450)) ([26e0048](https://github.com/archetech/archon/commit/26e00486fcb164af6780beca8dd914b0ef9d9c1c))
+* Added KC_DEFAULT_REGISTRY to config ([#519](https://github.com/archetech/archon/issues/519)) ([821ab78](https://github.com/archetech/archon/commit/821ab7825ca98e6da3129403fe8de340df33aee9))
+* Added name to createAsset options ([#741](https://github.com/archetech/archon/issues/741)) ([ba4f3ca](https://github.com/archetech/archon/commit/ba4f3cac540ca4254679ae02bb540104f925cbdd))
+* Added npm packages ([#323](https://github.com/archetech/archon/issues/323)) ([0c97b0e](https://github.com/archetech/archon/commit/0c97b0ece69000263aebfa73a1dca3b4403f18d0))
+* Added poll methods to KeymasterClient ([#529](https://github.com/archetech/archon/issues/529)) ([5f4ffcd](https://github.com/archetech/archon/commit/5f4ffcd9255382972c61866b875f5fe67631d68b))
+* Added renameId ([#578](https://github.com/archetech/archon/issues/578)) ([23ec981](https://github.com/archetech/archon/commit/23ec981ba57c726fc8cc3d12cfd18631d0a13637))
+* Added retries to create/verifyResponse ([#333](https://github.com/archetech/archon/issues/333)) ([81d130d](https://github.com/archetech/archon/commit/81d130d6bf3ef3cebbb492db2675210a45d9019e))
+* Added support for notices including credentials ([#1061](https://github.com/archetech/archon/issues/1061)) ([068cbce](https://github.com/archetech/archon/commit/068cbce13adc82e6ad1a544106d59fc1d7516023))
+* Added updateAsset to keymaster API ([#585](https://github.com/archetech/archon/issues/585)) ([856555d](https://github.com/archetech/archon/commit/856555d03fda429ff7452c457fef8b9a313e1aa8))
+* Added versionId to metadata ([#527](https://github.com/archetech/archon/issues/527)) ([d715502](https://github.com/archetech/archon/commit/d715502f95977b20da8b09bf48f74700280c82d2))
+* Added wallet cache ([#477](https://github.com/archetech/archon/issues/477)) ([e81f71c](https://github.com/archetech/archon/commit/e81f71c9d34933e5a9fd6b2a69f3e06531c08ae3))
+* Adds ability to mark dmails as read or unread ([#967](https://github.com/archetech/archon/issues/967)) ([b6af9ab](https://github.com/archetech/archon/commit/b6af9ab7321556e96364c051b0dba130cd1d7785))
+* Adds ability to send credential ([#1064](https://github.com/archetech/archon/issues/1064)) ([ebb39d2](https://github.com/archetech/archon/commit/ebb39d26f98ac42cd3b7c39415d95a654716cc6e))
+* Adds cc list to dmail ([#927](https://github.com/archetech/archon/issues/927)) ([accacd9](https://github.com/archetech/archon/commit/accacd95ac22f0dfe3cfc9f683e856a961da5dc0))
+* Adds clone-asset command ([#730](https://github.com/archetech/archon/issues/730)) ([6e9f609](https://github.com/archetech/archon/commit/6e9f609354c8974d154c6dc6514881136be7950a))
+* Adds dmail attachments ([#949](https://github.com/archetech/archon/issues/949)) ([e758177](https://github.com/archetech/archon/commit/e758177a352acdab3e34dcee7db84bbeec7debaa))
+* Adds dmail folders ([#933](https://github.com/archetech/archon/issues/933)) ([7a7d175](https://github.com/archetech/archon/commit/7a7d1755c7576da7640fe91a5183d3865c20d6b0))
+* Adds dmail forward, reply, reply-all ([#934](https://github.com/archetech/archon/issues/934)) ([842d572](https://github.com/archetech/archon/commit/842d57254f4b0f0193871d98f14d5053fa1ce4d9))
+* Adds dmail reply links ([#988](https://github.com/archetech/archon/issues/988)) ([023e651](https://github.com/archetech/archon/commit/023e651bb6b931ba4528e93180719e7374fc8e5d))
+* Adds dmail revocation ([#961](https://github.com/archetech/archon/issues/961)) ([efb3371](https://github.com/archetech/archon/commit/efb3371f2ffcbf2deb3e3fe84c8ce3aa68e7759f))
+* Adds dmail to the web wallet ([#886](https://github.com/archetech/archon/issues/886)) ([2255631](https://github.com/archetech/archon/commit/2255631dbe7e8722725e9bb6a8c0eaee0416c080))
+* Adds document assets to keymaster ([#775](https://github.com/archetech/archon/issues/775)) ([f87ceae](https://github.com/archetech/archon/commit/f87ceaec8e584e41ff19d352970dbeff64e089f5))
+* Adds GroupVault DID type ([#827](https://github.com/archetech/archon/issues/827)) ([7ae9a7e](https://github.com/archetech/archon/commit/7ae9a7e3f0d642050b10cfeb5d139a223999fc4b)), closes [#823](https://github.com/archetech/archon/issues/823) [#825](https://github.com/archetech/archon/issues/825)
+* Adds GroupVault option for secret members ([#850](https://github.com/archetech/archon/issues/850)) ([19cb01b](https://github.com/archetech/archon/commit/19cb01b322f50a5038102ac45daa6e2704b5506b))
+* Adds IPFS package and service ([#398](https://github.com/archetech/archon/issues/398)) ([e12f4d5](https://github.com/archetech/archon/commit/e12f4d56610926261df6e91fd63a1443a88a7219))
+* Adds local storage for GroupVaults ([#920](https://github.com/archetech/archon/issues/920)) ([5cec685](https://github.com/archetech/archon/commit/5cec6857dc8cec2e1ba073904711097e8f1716ba))
+* Adds notice asset type ([#901](https://github.com/archetech/archon/issues/901)) ([664d2e8](https://github.com/archetech/archon/commit/664d2e87e2ff5462ba6300cd60929ba5ac2e22f5))
+* Adds timestamps to DID metadata ([#786](https://github.com/archetech/archon/issues/786)) ([3a6dc7a](https://github.com/archetech/archon/commit/3a6dc7aa067792123f0f0fcf22e7b79191404807))
+* Adds transfer-asset command ([#722](https://github.com/archetech/archon/issues/722)) ([ab1c48b](https://github.com/archetech/archon/commit/ab1c48b1d792a1c225140376f8b3a8131f36507c))
+* Adds update-image command to CLI ([#745](https://github.com/archetech/archon/issues/745)) ([e346b8f](https://github.com/archetech/archon/commit/e346b8fdc609959acd716c6f8e0d6821083b9f46))
+* Adds vaults to web wallet assets ([#858](https://github.com/archetech/archon/issues/858)) ([6d8bc44](https://github.com/archetech/archon/commit/6d8bc44e1dba9f575632d3f705f225552d1b1bb4))
+* Adds version navigation to web wallet ([#532](https://github.com/archetech/archon/issues/532)) ([6f14f0e](https://github.com/archetech/archon/commit/6f14f0e89c986b01b647c81586537f29231a2d2c))
+* browser extension add polls ([#925](https://github.com/archetech/archon/issues/925)) ([dfb9436](https://github.com/archetech/archon/commit/dfb943629f0bfec66d52609e7928292b11f6db45))
+* Changed updateAsset to merge data ([#768](https://github.com/archetech/archon/issues/768)) ([5df6d26](https://github.com/archetech/archon/commit/5df6d26b4d728e54b90aff27f94156f4b042606a))
+* Chrome browser extension ([#524](https://github.com/archetech/archon/issues/524)) ([32c2727](https://github.com/archetech/archon/commit/32c2727b8a91555273768bf20eafcb7a2b8e5f37))
+* Chrome extension add image and rename DID support ([#734](https://github.com/archetech/archon/issues/734)) ([96ccd51](https://github.com/archetech/archon/commit/96ccd5123da92b4e4ddf2b8bbd72f302efc0b461))
+* Chrome extension complete wallet tab ([#644](https://github.com/archetech/archon/issues/644)) ([78c460b](https://github.com/archetech/archon/commit/78c460b94af1d8a3cf40d56e2ab80ffb8082f980))
+* complete identity tab in Chrome browser extension ([#657](https://github.com/archetech/archon/issues/657)) ([4dbb2d0](https://github.com/archetech/archon/commit/4dbb2d062e32a76191ad6d91c33cf9c451635c73))
+* convert Cipher and common libs to TypeScript ([#680](https://github.com/archetech/archon/issues/680)) ([1af22d0](https://github.com/archetech/archon/commit/1af22d07770388d6f4f613fac4eecf37a6f4c6b8))
+* convert Gatekeeper DB libs to TypeScript ([#678](https://github.com/archetech/archon/issues/678)) ([f34c62a](https://github.com/archetech/archon/commit/f34c62a8ddcaaab97fb8d13fcd1c12aabe088682))
+* convert Gatekeeper lib to TypeScript ([#689](https://github.com/archetech/archon/issues/689)) ([f78b299](https://github.com/archetech/archon/commit/f78b2999e98890b968d0567ba09d47e08d159a18))
+* convert Keymaster to TypeScript ([#709](https://github.com/archetech/archon/issues/709)) ([8381e89](https://github.com/archetech/archon/commit/8381e89f7ca7275df89da04a4962d80acf5e642d))
+* convert KeymasterClient to TypeScript ([#714](https://github.com/archetech/archon/issues/714)) ([6d242fa](https://github.com/archetech/archon/commit/6d242fae2f3044c5f091acb1b908372e7c61a604))
+* Enabled revoke did in web wallets ([#807](https://github.com/archetech/archon/issues/807)) ([ae1fde0](https://github.com/archetech/archon/commit/ae1fde0755d66e5c53be90d823eb74747f032066))
+* Enables wallet metadata ([#1046](https://github.com/archetech/archon/issues/1046)) ([924d43c](https://github.com/archetech/archon/commit/924d43c1732bf26506d784a32de7b7e2c15c0d32))
+* Enables web wallet to transfer asset ([#763](https://github.com/archetech/archon/issues/763)) ([2708dfc](https://github.com/archetech/archon/commit/2708dfca806578feae07c7516634574527bea2fb))
+* encrypt web wallet ([#483](https://github.com/archetech/archon/issues/483)) ([db35216](https://github.com/archetech/archon/commit/db35216e095a139671150973e7985a1b75c1e146))
+* extension add upload wallet feature ([#542](https://github.com/archetech/archon/issues/542)) ([4cdad2e](https://github.com/archetech/archon/commit/4cdad2e1c49c81d0136acce34af6047a8aeb84c0))
+* implement CJS and ESM dual build in packages ([#831](https://github.com/archetech/archon/issues/831)) ([1488744](https://github.com/archetech/archon/commit/1488744146f4f6bef0b23a5a649ad0af2011a99d))
+* Integrates search into refreshNotices ([#911](https://github.com/archetech/archon/issues/911)) ([580ccaf](https://github.com/archetech/archon/commit/580ccaff0fa659cbf544c167c3c9b61d20f470b1))
+* issue credentials via the browser extension ([#577](https://github.com/archetech/archon/issues/577)) ([6d94b4d](https://github.com/archetech/archon/commit/6d94b4d4e84b4793028c855d0e67618694f87062))
+* **issue-1107:** Return Valid MDIP Operation ([#1108](https://github.com/archetech/archon/issues/1108)) ([0e3d5b9](https://github.com/archetech/archon/commit/0e3d5b91e78ed07a8b2aa7104ffb2561c2a6ba0e))
+* publish [@mdip](https://github.com/mdip) packages ([#327](https://github.com/archetech/archon/issues/327)) ([493161c](https://github.com/archetech/archon/commit/493161c05f777defd92278d35443b402e46a571f))
+* Re-enable hash check on operations ([#463](https://github.com/archetech/archon/issues/463)) ([9159d7a](https://github.com/archetech/archon/commit/9159d7a0631c039cce09f558ae2a52de27baff1f))
+* refactor wallet to use decorator pattern for optional encryption ([#479](https://github.com/archetech/archon/issues/479)) ([1318582](https://github.com/archetech/archon/commit/1318582c159a8f5735e070fa32f583500a8cfd8a))
+* Revised update operation spec ([#1](https://github.com/archetech/archon/issues/1)) ([19aa56c](https://github.com/archetech/archon/commit/19aa56c8d4ffd08e07cbc63c98681085b6127573))
+* **sapp858:** add gereateDID and return it from createIdOperation ([#1144](https://github.com/archetech/archon/issues/1144)) ([a6ffb11](https://github.com/archetech/archon/commit/a6ffb11a03fbd9cf5383a81f4aa25f820a35e753))
+* Validate GroupVault item names ([#845](https://github.com/archetech/archon/issues/845)) ([beb8e33](https://github.com/archetech/archon/commit/beb8e33e3895a55b14138118f729fb3bec18802d))
+* Web wallet checks ownership of asset before updating ([#761](https://github.com/archetech/archon/issues/761)) ([e20e6d7](https://github.com/archetech/archon/commit/e20e6d7feec100decdedf8a65c6f3f3df827c188))
+
+
+### BREAKING CHANGES
+
+* keymaster /names/:name now returns DID instead of resolving to docs
+
+
+
+
+
+## 0.1.1 (2026-01-21)
+
+
+### Bug Fixes
+
+* add typings for CommonJS ([#852](https://github.com/archetech/archon/issues/852)) ([736f817](https://github.com/archetech/archon/commit/736f81727fb9ec09512cfccab486ec3686843e35))
+* Added GroupVault versioning ([#865](https://github.com/archetech/archon/issues/865)) ([f7c4e25](https://github.com/archetech/archon/commit/f7c4e25e4ca8670ed0106916672b140b0f38a874))
+* Adds error handling to getGroupVaultItem ([#863](https://github.com/archetech/archon/issues/863)) ([a4303fd](https://github.com/archetech/archon/commit/a4303fd8e8ef477d0a9c523b2d4fbaf671c7f370))
+* backup-id CLI command ([#727](https://github.com/archetech/archon/issues/727)) ([5b37959](https://github.com/archetech/archon/commit/5b37959a61d64bde4b0a437f1541599269e7180f))
+* CLI rotate-keys command ([#743](https://github.com/archetech/archon/issues/743)) ([1ee7233](https://github.com/archetech/archon/commit/1ee72333241c45aab3d802637c1d959965b4f594))
+* Confirmation delay on hyperswarm registry ([#490](https://github.com/archetech/archon/issues/490)) ([9ce8d7f](https://github.com/archetech/archon/commit/9ce8d7ff89581e00395e191db6bfa7d9ff39459e))
+* correct option arg type ([#848](https://github.com/archetech/archon/issues/848)) ([c0371c8](https://github.com/archetech/archon/commit/c0371c8a6fe95adf4d998d903cacee368c493438))
+* create-schema-template command ([#738](https://github.com/archetech/archon/issues/738)) ([9ae586d](https://github.com/archetech/archon/commit/9ae586d431111c27cebf9791c304f4c43a53e1da))
+* Distinguish group name and DID name in createGroup ([#783](https://github.com/archetech/archon/issues/783)) ([6d7c68e](https://github.com/archetech/archon/commit/6d7c68ef934766431f712f446018a1d5f28dc259))
+* Don't add ephemeral DIDs to wallet ([#509](https://github.com/archetech/archon/issues/509)) ([0a156fb](https://github.com/archetech/archon/commit/0a156fbb98a7c44b7b7dfbcb76a52d9cdcd365d7))
+* GroupVault handles key rotation ([#849](https://github.com/archetech/archon/issues/849)) ([c367990](https://github.com/archetech/archon/commit/c367990ba59d33a73bf8bb6478c5ef3719d3ba9c))
+* Improve keymaster test performance ([#10](https://github.com/archetech/archon/issues/10)) ([e004624](https://github.com/archetech/archon/commit/e0046242f42ba2362417f8eecb7dc876899b2ba6))
+* Recover ID for server wallet ([#570](https://github.com/archetech/archon/issues/570)) ([76feaad](https://github.com/archetech/archon/commit/76feaad2812d3cdc87fb13e941fb7ed112c66304))
+* Reject bad DIDs in importEvent ([#616](https://github.com/archetech/archon/issues/616)) ([d0ca77b](https://github.com/archetech/archon/commit/d0ca77b92b8320c7018cb7abb03977e1cb74c263))
+* remove non-types entries from types export ([#891](https://github.com/archetech/archon/issues/891)) ([0a42aad](https://github.com/archetech/archon/commit/0a42aad175aee3804857d08737f0bbb315353d05))
+* response DIDs should be ephemeral ([#340](https://github.com/archetech/archon/issues/340)) ([5eadb49](https://github.com/archetech/archon/commit/5eadb49135739d5e05e4768c326a015afe2dc7d1))
+
+
+### Code Refactoring
+
+* keymaster API ([#533](https://github.com/archetech/archon/issues/533)) ([6be419b](https://github.com/archetech/archon/commit/6be419bb4ef4437d1b0773e612b1ebce50ac7490))
+
+
+### Features
+
+* add DID list to extension ([#561](https://github.com/archetech/archon/issues/561)) ([4193ac0](https://github.com/archetech/archon/commit/4193ac00df1fdda6209437f9b71ee334966a27dd))
+* add group tab to Chrome browser extension ([#654](https://github.com/archetech/archon/issues/654)) ([3362fa6](https://github.com/archetech/archon/commit/3362fa6b74f5228a0a603e9933a8a5341fc6b663))
+* Add image assets to keymaster ([#699](https://github.com/archetech/archon/issues/699)) ([304b159](https://github.com/archetech/archon/commit/304b1598b9c243a3503bb5389db9947bfb2fb0c3))
+* Add image assets to server wallet ([#716](https://github.com/archetech/archon/issues/716)) ([180a120](https://github.com/archetech/archon/commit/180a120e6d67c3274b5cd30f28be7247ae59172f))
+* Add images to web wallet ([#710](https://github.com/archetech/archon/issues/710)) ([b312f1c](https://github.com/archetech/archon/commit/b312f1c4da459d5ec9e1c7858310fb1a7d7e697b))
+* Add keymaster server wallet database support ([#559](https://github.com/archetech/archon/issues/559)) ([74a66f3](https://github.com/archetech/archon/commit/74a66f37eef678a419a7954ad3e0fdc7aece08c0))
+* Add MIME types to image and document assets ([#875](https://github.com/archetech/archon/issues/875)) ([5aeb1ff](https://github.com/archetech/archon/commit/5aeb1ff7ac000baec6f07d972c2d4d49a45fb079))
+* add polls to web wallet ([#944](https://github.com/archetech/archon/issues/944)) ([6fcc3f2](https://github.com/archetech/archon/commit/6fcc3f214e03a55b15c3e5aef97c73b00c5b9a25))
+* Add shared logins to group vaults ([#867](https://github.com/archetech/archon/issues/867)) ([b732d76](https://github.com/archetech/archon/commit/b732d76ee64830e559a1f88604d83b1a38609c01))
+* Added didResolutionMetadata ([#1104](https://github.com/archetech/archon/issues/1104)) ([4e831e7](https://github.com/archetech/archon/commit/4e831e7825571a57d9afa6a0aee43e475c506481))
+* Added includeHash option to encryptMessage ([#450](https://github.com/archetech/archon/issues/450)) ([26e0048](https://github.com/archetech/archon/commit/26e00486fcb164af6780beca8dd914b0ef9d9c1c))
+* Added KC_DEFAULT_REGISTRY to config ([#519](https://github.com/archetech/archon/issues/519)) ([821ab78](https://github.com/archetech/archon/commit/821ab7825ca98e6da3129403fe8de340df33aee9))
+* Added name to createAsset options ([#741](https://github.com/archetech/archon/issues/741)) ([ba4f3ca](https://github.com/archetech/archon/commit/ba4f3cac540ca4254679ae02bb540104f925cbdd))
+* Added npm packages ([#323](https://github.com/archetech/archon/issues/323)) ([0c97b0e](https://github.com/archetech/archon/commit/0c97b0ece69000263aebfa73a1dca3b4403f18d0))
+* Added poll methods to KeymasterClient ([#529](https://github.com/archetech/archon/issues/529)) ([5f4ffcd](https://github.com/archetech/archon/commit/5f4ffcd9255382972c61866b875f5fe67631d68b))
+* Added renameId ([#578](https://github.com/archetech/archon/issues/578)) ([23ec981](https://github.com/archetech/archon/commit/23ec981ba57c726fc8cc3d12cfd18631d0a13637))
+* Added retries to create/verifyResponse ([#333](https://github.com/archetech/archon/issues/333)) ([81d130d](https://github.com/archetech/archon/commit/81d130d6bf3ef3cebbb492db2675210a45d9019e))
+* Added support for notices including credentials ([#1061](https://github.com/archetech/archon/issues/1061)) ([068cbce](https://github.com/archetech/archon/commit/068cbce13adc82e6ad1a544106d59fc1d7516023))
+* Added updateAsset to keymaster API ([#585](https://github.com/archetech/archon/issues/585)) ([856555d](https://github.com/archetech/archon/commit/856555d03fda429ff7452c457fef8b9a313e1aa8))
+* Added versionId to metadata ([#527](https://github.com/archetech/archon/issues/527)) ([d715502](https://github.com/archetech/archon/commit/d715502f95977b20da8b09bf48f74700280c82d2))
+* Added wallet cache ([#477](https://github.com/archetech/archon/issues/477)) ([e81f71c](https://github.com/archetech/archon/commit/e81f71c9d34933e5a9fd6b2a69f3e06531c08ae3))
+* Adds ability to mark dmails as read or unread ([#967](https://github.com/archetech/archon/issues/967)) ([b6af9ab](https://github.com/archetech/archon/commit/b6af9ab7321556e96364c051b0dba130cd1d7785))
+* Adds ability to send credential ([#1064](https://github.com/archetech/archon/issues/1064)) ([ebb39d2](https://github.com/archetech/archon/commit/ebb39d26f98ac42cd3b7c39415d95a654716cc6e))
+* Adds cc list to dmail ([#927](https://github.com/archetech/archon/issues/927)) ([accacd9](https://github.com/archetech/archon/commit/accacd95ac22f0dfe3cfc9f683e856a961da5dc0))
+* Adds clone-asset command ([#730](https://github.com/archetech/archon/issues/730)) ([6e9f609](https://github.com/archetech/archon/commit/6e9f609354c8974d154c6dc6514881136be7950a))
+* Adds dmail attachments ([#949](https://github.com/archetech/archon/issues/949)) ([e758177](https://github.com/archetech/archon/commit/e758177a352acdab3e34dcee7db84bbeec7debaa))
+* Adds dmail folders ([#933](https://github.com/archetech/archon/issues/933)) ([7a7d175](https://github.com/archetech/archon/commit/7a7d1755c7576da7640fe91a5183d3865c20d6b0))
+* Adds dmail forward, reply, reply-all ([#934](https://github.com/archetech/archon/issues/934)) ([842d572](https://github.com/archetech/archon/commit/842d57254f4b0f0193871d98f14d5053fa1ce4d9))
+* Adds dmail reply links ([#988](https://github.com/archetech/archon/issues/988)) ([023e651](https://github.com/archetech/archon/commit/023e651bb6b931ba4528e93180719e7374fc8e5d))
+* Adds dmail revocation ([#961](https://github.com/archetech/archon/issues/961)) ([efb3371](https://github.com/archetech/archon/commit/efb3371f2ffcbf2deb3e3fe84c8ce3aa68e7759f))
+* Adds dmail to the web wallet ([#886](https://github.com/archetech/archon/issues/886)) ([2255631](https://github.com/archetech/archon/commit/2255631dbe7e8722725e9bb6a8c0eaee0416c080))
+* Adds document assets to keymaster ([#775](https://github.com/archetech/archon/issues/775)) ([f87ceae](https://github.com/archetech/archon/commit/f87ceaec8e584e41ff19d352970dbeff64e089f5))
+* Adds GroupVault DID type ([#827](https://github.com/archetech/archon/issues/827)) ([7ae9a7e](https://github.com/archetech/archon/commit/7ae9a7e3f0d642050b10cfeb5d139a223999fc4b)), closes [#823](https://github.com/archetech/archon/issues/823) [#825](https://github.com/archetech/archon/issues/825)
+* Adds GroupVault option for secret members ([#850](https://github.com/archetech/archon/issues/850)) ([19cb01b](https://github.com/archetech/archon/commit/19cb01b322f50a5038102ac45daa6e2704b5506b))
+* Adds IPFS package and service ([#398](https://github.com/archetech/archon/issues/398)) ([e12f4d5](https://github.com/archetech/archon/commit/e12f4d56610926261df6e91fd63a1443a88a7219))
+* Adds local storage for GroupVaults ([#920](https://github.com/archetech/archon/issues/920)) ([5cec685](https://github.com/archetech/archon/commit/5cec6857dc8cec2e1ba073904711097e8f1716ba))
+* Adds notice asset type ([#901](https://github.com/archetech/archon/issues/901)) ([664d2e8](https://github.com/archetech/archon/commit/664d2e87e2ff5462ba6300cd60929ba5ac2e22f5))
+* Adds timestamps to DID metadata ([#786](https://github.com/archetech/archon/issues/786)) ([3a6dc7a](https://github.com/archetech/archon/commit/3a6dc7aa067792123f0f0fcf22e7b79191404807))
+* Adds transfer-asset command ([#722](https://github.com/archetech/archon/issues/722)) ([ab1c48b](https://github.com/archetech/archon/commit/ab1c48b1d792a1c225140376f8b3a8131f36507c))
+* Adds update-image command to CLI ([#745](https://github.com/archetech/archon/issues/745)) ([e346b8f](https://github.com/archetech/archon/commit/e346b8fdc609959acd716c6f8e0d6821083b9f46))
+* Adds vaults to web wallet assets ([#858](https://github.com/archetech/archon/issues/858)) ([6d8bc44](https://github.com/archetech/archon/commit/6d8bc44e1dba9f575632d3f705f225552d1b1bb4))
+* Adds version navigation to web wallet ([#532](https://github.com/archetech/archon/issues/532)) ([6f14f0e](https://github.com/archetech/archon/commit/6f14f0e89c986b01b647c81586537f29231a2d2c))
+* browser extension add polls ([#925](https://github.com/archetech/archon/issues/925)) ([dfb9436](https://github.com/archetech/archon/commit/dfb943629f0bfec66d52609e7928292b11f6db45))
+* Changed updateAsset to merge data ([#768](https://github.com/archetech/archon/issues/768)) ([5df6d26](https://github.com/archetech/archon/commit/5df6d26b4d728e54b90aff27f94156f4b042606a))
+* Chrome browser extension ([#524](https://github.com/archetech/archon/issues/524)) ([32c2727](https://github.com/archetech/archon/commit/32c2727b8a91555273768bf20eafcb7a2b8e5f37))
+* Chrome extension add image and rename DID support ([#734](https://github.com/archetech/archon/issues/734)) ([96ccd51](https://github.com/archetech/archon/commit/96ccd5123da92b4e4ddf2b8bbd72f302efc0b461))
+* Chrome extension complete wallet tab ([#644](https://github.com/archetech/archon/issues/644)) ([78c460b](https://github.com/archetech/archon/commit/78c460b94af1d8a3cf40d56e2ab80ffb8082f980))
+* complete identity tab in Chrome browser extension ([#657](https://github.com/archetech/archon/issues/657)) ([4dbb2d0](https://github.com/archetech/archon/commit/4dbb2d062e32a76191ad6d91c33cf9c451635c73))
+* convert Cipher and common libs to TypeScript ([#680](https://github.com/archetech/archon/issues/680)) ([1af22d0](https://github.com/archetech/archon/commit/1af22d07770388d6f4f613fac4eecf37a6f4c6b8))
+* convert Gatekeeper DB libs to TypeScript ([#678](https://github.com/archetech/archon/issues/678)) ([f34c62a](https://github.com/archetech/archon/commit/f34c62a8ddcaaab97fb8d13fcd1c12aabe088682))
+* convert Gatekeeper lib to TypeScript ([#689](https://github.com/archetech/archon/issues/689)) ([f78b299](https://github.com/archetech/archon/commit/f78b2999e98890b968d0567ba09d47e08d159a18))
+* convert Keymaster to TypeScript ([#709](https://github.com/archetech/archon/issues/709)) ([8381e89](https://github.com/archetech/archon/commit/8381e89f7ca7275df89da04a4962d80acf5e642d))
+* convert KeymasterClient to TypeScript ([#714](https://github.com/archetech/archon/issues/714)) ([6d242fa](https://github.com/archetech/archon/commit/6d242fae2f3044c5f091acb1b908372e7c61a604))
+* Enabled revoke did in web wallets ([#807](https://github.com/archetech/archon/issues/807)) ([ae1fde0](https://github.com/archetech/archon/commit/ae1fde0755d66e5c53be90d823eb74747f032066))
+* Enables wallet metadata ([#1046](https://github.com/archetech/archon/issues/1046)) ([924d43c](https://github.com/archetech/archon/commit/924d43c1732bf26506d784a32de7b7e2c15c0d32))
+* Enables web wallet to transfer asset ([#763](https://github.com/archetech/archon/issues/763)) ([2708dfc](https://github.com/archetech/archon/commit/2708dfca806578feae07c7516634574527bea2fb))
+* encrypt web wallet ([#483](https://github.com/archetech/archon/issues/483)) ([db35216](https://github.com/archetech/archon/commit/db35216e095a139671150973e7985a1b75c1e146))
+* extension add upload wallet feature ([#542](https://github.com/archetech/archon/issues/542)) ([4cdad2e](https://github.com/archetech/archon/commit/4cdad2e1c49c81d0136acce34af6047a8aeb84c0))
+* implement CJS and ESM dual build in packages ([#831](https://github.com/archetech/archon/issues/831)) ([1488744](https://github.com/archetech/archon/commit/1488744146f4f6bef0b23a5a649ad0af2011a99d))
+* Integrates search into refreshNotices ([#911](https://github.com/archetech/archon/issues/911)) ([580ccaf](https://github.com/archetech/archon/commit/580ccaff0fa659cbf544c167c3c9b61d20f470b1))
+* issue credentials via the browser extension ([#577](https://github.com/archetech/archon/issues/577)) ([6d94b4d](https://github.com/archetech/archon/commit/6d94b4d4e84b4793028c855d0e67618694f87062))
+* **issue-1107:** Return Valid MDIP Operation ([#1108](https://github.com/archetech/archon/issues/1108)) ([0e3d5b9](https://github.com/archetech/archon/commit/0e3d5b91e78ed07a8b2aa7104ffb2561c2a6ba0e))
+* publish [@mdip](https://github.com/mdip) packages ([#327](https://github.com/archetech/archon/issues/327)) ([493161c](https://github.com/archetech/archon/commit/493161c05f777defd92278d35443b402e46a571f))
+* Re-enable hash check on operations ([#463](https://github.com/archetech/archon/issues/463)) ([9159d7a](https://github.com/archetech/archon/commit/9159d7a0631c039cce09f558ae2a52de27baff1f))
+* refactor wallet to use decorator pattern for optional encryption ([#479](https://github.com/archetech/archon/issues/479)) ([1318582](https://github.com/archetech/archon/commit/1318582c159a8f5735e070fa32f583500a8cfd8a))
+* Revised update operation spec ([#1](https://github.com/archetech/archon/issues/1)) ([19aa56c](https://github.com/archetech/archon/commit/19aa56c8d4ffd08e07cbc63c98681085b6127573))
+* **sapp858:** add gereateDID and return it from createIdOperation ([#1144](https://github.com/archetech/archon/issues/1144)) ([a6ffb11](https://github.com/archetech/archon/commit/a6ffb11a03fbd9cf5383a81f4aa25f820a35e753))
+* Validate GroupVault item names ([#845](https://github.com/archetech/archon/issues/845)) ([beb8e33](https://github.com/archetech/archon/commit/beb8e33e3895a55b14138118f729fb3bec18802d))
+* Web wallet checks ownership of asset before updating ([#761](https://github.com/archetech/archon/issues/761)) ([e20e6d7](https://github.com/archetech/archon/commit/e20e6d7feec100decdedf8a65c6f3f3df827c188))
+
+
+### BREAKING CHANGES
+
+* keymaster /names/:name now returns DID instead of resolving to docs

@@ -1,0 +1,4283 @@
+import { imageSize } from 'image-size';
+import { fileTypeFromBuffer } from 'file-type';
+import { decode as decodeBolt11 } from 'light-bolt11-decoder';
+import { base64url } from 'multiformats/bases/base64';
+import {
+    InvalidDIDError,
+    InvalidParameterError,
+    KeymasterError,
+    UnknownIDError,
+    LightningNotConfiguredError,
+    LightningUnavailableError,
+} from '@didcid/common/errors';
+import {
+    DrawbridgeInterface,
+    GatekeeperInterface,
+    DidCidDocument,
+    DocumentMetadata,
+    ResolveDIDOptions,
+    Operation,
+    Proof,
+    ProofPurpose,
+} from '@didcid/gatekeeper/types';
+import {
+    Challenge,
+    ChallengeResponse,
+    CheckWalletResult,
+    CreateAssetOptions,
+    EncryptedMessage,
+    FileAssetOptions,
+    CreateResponseOptions,
+    DmailItem,
+    DmailMessage,
+    EncryptOptions,
+    FileAsset,
+    FixWalletResult,
+    Group,
+    GroupData,
+    Vault,
+    VaultOptions,
+    IDInfo,
+    ImageAsset,
+    ImageFileAsset,
+    IssueCredentialsOptions,
+    KeymasterInterface,
+    KeymasterOptions,
+    LightningConfig,
+    LightningBalance,
+    LightningInvoice,
+    LightningPayment,
+    LightningPaymentRecord,
+    LightningPaymentStatus,
+    DecodedLightningInvoice,
+    NostrKeys,
+    NostrEvent,
+    NoticeMessage,
+    PollConfig,
+    PollResults,
+    PossiblyProofed,
+    ViewBallotResult,
+    StoredWallet,
+    VerifiableCredential,
+    ViewPollResult,
+    WalletBase,
+    WalletFile,
+    WalletEncFile,
+    Seed,
+} from '@didcid/keymaster/types';
+import {
+    isWalletEncFile,
+    isWalletFile
+} from './db/typeGuards.js';
+import {
+    Cipher,
+    EcdsaJwkPair,
+    EcdsaJwkPrivate,
+    EcdsaJwkPublic,
+} from '@didcid/cipher/types';
+import { isValidDID } from '@didcid/ipfs/utils';
+import { decryptWithPassphrase, encryptWithPassphrase } from '@didcid/cipher/passphrase';
+
+function hexToBase64url(hex: string): string {
+    const bytes = Buffer.from(hex, 'hex');
+    return base64url.baseEncode(bytes);
+}
+
+function base64urlToHex(b64: string): string {
+    const bytes = base64url.baseDecode(b64);
+    return Buffer.from(bytes).toString('hex');
+}
+
+const DefaultSchema = {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+        "propertyName": {
+            "type": "string"
+        }
+    },
+    "required": [
+        "propertyName"
+    ]
+};
+
+export enum DmailTags {
+    DMAIL = 'dmail',
+    INBOX = 'inbox',
+    DRAFT = 'draft',
+    SENT = 'sent',
+    ARCHIVED = 'archived',
+    DELETED = 'deleted',
+    UNREAD = 'unread',
+}
+
+export enum NoticeTags {
+    DMAIL = 'dmail',
+    BALLOT = "ballot",
+    POLL = "poll",
+    CREDENTIAL = "credential",
+}
+
+export enum PollItems {
+    POLL = 'poll',
+    RESULTS = 'results',
+}
+
+export default class Keymaster implements KeymasterInterface {
+    private passphrase: string;
+    private gatekeeper: GatekeeperInterface;
+    private db: WalletBase;
+    private cipher: Cipher;
+    private readonly defaultRegistry: string;
+    private readonly ephemeralRegistry: string;
+    private readonly maxAliasLength: number;
+    private readonly maxDataLength: number;
+    private _walletCache?: WalletFile;
+    private _hdkeyCache?: any;
+
+    constructor(options: KeymasterOptions) {
+        if (!options || !options.gatekeeper || !options.gatekeeper.createDID) {
+            throw new InvalidParameterError('options.gatekeeper');
+        }
+        if (!options.wallet || !options.wallet.loadWallet || !options.wallet.saveWallet) {
+            throw new InvalidParameterError('options.wallet');
+        }
+        if (!options.cipher || !options.cipher.verifySig) {
+            throw new InvalidParameterError('options.cipher');
+        }
+        if (!options.passphrase) {
+            throw new InvalidParameterError('options.passphrase');
+        }
+
+        this.passphrase = options.passphrase;
+        this.gatekeeper = options.gatekeeper;
+        this.db = options.wallet;
+        this.cipher = options.cipher;
+
+        this.defaultRegistry = options.defaultRegistry || 'hyperswarm';
+        this.ephemeralRegistry = 'hyperswarm';
+        this.maxAliasLength = options.maxAliasLength || 32;
+        this.maxDataLength = 8 * 1024; // 8 KB max data to store in a JSON object
+    }
+
+    async listRegistries(): Promise<string[]> {
+        return this.gatekeeper.listRegistries();
+    }
+
+    private async mutateWallet(
+        mutator: (wallet: WalletFile) => void | Promise<void>
+    ): Promise<void> {
+        // Create wallet if none and make sure _walletCache is set
+        if (!this._walletCache) {
+            await this.loadWallet();
+        }
+
+        await this.db.updateWallet(async (stored: StoredWallet) => {
+            const decrypted = this._walletCache!;
+
+            const before = JSON.stringify(decrypted);
+            await mutator(decrypted);
+            const after = JSON.stringify(decrypted);
+
+            if (before === after) {
+                return;
+            }
+
+            const reenc = await this.encryptWalletForStorage(decrypted);
+            Object.assign(stored as WalletEncFile, reenc);
+
+            this._walletCache = decrypted;
+        });
+    }
+
+    async loadWallet(): Promise<WalletFile> {
+        if (this._walletCache) {
+            return this._walletCache;
+        }
+
+        let stored = await this.db.loadWallet() as WalletFile | null;
+
+        if (!stored) {
+            stored = await this.newWallet();
+        }
+
+        const decrypted = await this.decryptWallet(stored);
+        this._walletCache = await this.upgradeWallet(decrypted);
+        return this._walletCache;
+    }
+
+    async saveWallet(
+        wallet: StoredWallet,
+        overwrite = true
+    ): Promise<boolean> {
+        // Decrypt if encrypted to verify passphrase and get decrypted form
+        const decrypted = await this.decryptWallet(wallet);
+        const upgraded: WalletFile = await this.upgradeWallet(decrypted);
+        let toStore: WalletEncFile = await this.encryptWalletForStorage(upgraded);
+
+        const ok = await this.db.saveWallet(toStore, overwrite);
+        if (ok) {
+            this._walletCache = upgraded;
+        }
+        return ok;
+    }
+
+    async newWallet(
+        mnemonic?: string,
+        overwrite = false
+    ): Promise<WalletFile> {
+        try {
+            if (!mnemonic) {
+                mnemonic = this.cipher.generateMnemonic();
+            }
+
+            this._hdkeyCache = this.cipher.generateHDKey(mnemonic);
+        } catch (error) {
+            throw new InvalidParameterError('mnemonic');
+        }
+
+        const mnemonicEnc = await encryptWithPassphrase(mnemonic, this.passphrase);
+        const wallet: WalletFile = {
+            version: 2,
+            seed: { mnemonicEnc },
+            counter: 0,
+            ids: {}
+        };
+
+        const ok = await this.saveWallet(wallet, overwrite)
+        if (!ok) {
+            throw new KeymasterError('save wallet failed');
+        }
+
+        return wallet;
+    }
+
+    async decryptMnemonic(): Promise<string> {
+        const wallet = await this.loadWallet();
+        return this.getMnemonicForDerivation(wallet);
+    }
+
+    async getMnemonicForDerivation(wallet: WalletFile): Promise<string> {
+        return decryptWithPassphrase(wallet.seed.mnemonicEnc!, this.passphrase!);
+    }
+
+    async changePassphrase(newPassphrase: string): Promise<boolean> {
+        if (!newPassphrase) {
+            throw new InvalidParameterError('newPassphrase');
+        }
+
+        const wallet = await this.loadWallet();
+        const mnemonic = await decryptWithPassphrase(wallet.seed.mnemonicEnc!, this.passphrase);
+        const mnemonicEnc = await encryptWithPassphrase(mnemonic, newPassphrase);
+
+        wallet.seed.mnemonicEnc = mnemonicEnc;
+        this.passphrase = newPassphrase;
+        this._walletCache = wallet;
+
+        const encrypted = await this.encryptWalletForStorage(wallet);
+        const ok = await this.db.saveWallet(encrypted, true);
+
+        if (!ok) {
+            throw new KeymasterError('Failed to save wallet with new passphrase');
+        }
+
+        return true;
+    }
+
+    async checkWallet(): Promise<CheckWalletResult> {
+        const wallet = await this.loadWallet();
+
+        let checked = 0;
+        let invalid = 0;
+        let deleted = 0;
+
+        // Validate keys
+        await this.resolveSeedBank();
+
+        for (const name of Object.keys(wallet.ids)) {
+            try {
+                const doc = await this.resolveDID(wallet.ids[name].did);
+
+                if (doc.didDocumentMetadata?.deactivated) {
+                    deleted += 1;
+                }
+            }
+            catch (error) {
+                invalid += 1;
+            }
+
+            checked += 1;
+        }
+
+        for (const id of Object.values(wallet.ids)) {
+            if (id.owned) {
+                for (const did of id.owned) {
+                    try {
+                        const doc = await this.resolveDID(did);
+
+                        if (doc.didDocumentMetadata?.deactivated) {
+                            deleted += 1;
+                        }
+                    }
+                    catch (error) {
+                        invalid += 1;
+                    }
+
+                    checked += 1;
+                }
+            }
+
+            if (id.held) {
+                for (const did of id.held) {
+                    try {
+                        const doc = await this.resolveDID(did);
+
+                        if (doc.didDocumentMetadata?.deactivated) {
+                            deleted += 1;
+                        }
+                    }
+                    catch (error) {
+                        invalid += 1;
+                    }
+
+                    checked += 1;
+                }
+            }
+        }
+
+        if (wallet.aliases) {
+            for (const alias of Object.keys(wallet.aliases)) {
+                try {
+                    const doc = await this.resolveDID(wallet.aliases[alias]);
+
+                    if (doc.didDocumentMetadata?.deactivated) {
+                        deleted += 1;
+                    }
+                }
+                catch (error) {
+                    invalid += 1;
+                }
+
+                checked += 1;
+            }
+        }
+
+        return { checked, invalid, deleted };
+    }
+
+    async fixWallet(): Promise<FixWalletResult> {
+        let idsRemoved = 0;
+        let ownedRemoved = 0;
+        let heldRemoved = 0;
+        let aliasesRemoved = 0;
+
+        await this.mutateWallet(async (wallet) => {
+
+            for (const name of Object.keys(wallet.ids)) {
+                let remove = false;
+                try {
+                    const doc = await this.resolveDID(wallet.ids[name].did);
+
+                    if (doc.didDocumentMetadata?.deactivated) {
+                        remove = true;
+                    }
+                } catch {
+                    remove = true;
+                }
+
+                if (remove) {
+                    delete wallet.ids[name];
+                    idsRemoved++;
+                }
+            }
+
+            for (const id of Object.values(wallet.ids)) {
+                if (id.owned) {
+                    for (let i = 0; i < id.owned.length; i++) {
+                        let remove = false;
+                        try {
+                            const doc = await this.resolveDID(id.owned[i]);
+
+                            if (doc.didDocumentMetadata?.deactivated) {
+                                remove = true;
+                            }
+                        } catch {
+                            remove = true;
+                        }
+
+                        if (remove) {
+                            id.owned.splice(i, 1);
+                            i--;
+                            ownedRemoved++;
+                        }
+                    }
+                }
+
+                if (id.held) {
+                    for (let i = 0; i < id.held.length; i++) {
+                        let remove = false;
+                        try {
+                            const doc = await this.resolveDID(id.held[i]);
+
+                            if (doc.didDocumentMetadata?.deactivated) {
+                                remove = true;
+                            }
+                        } catch {
+                            remove = true;
+                        }
+
+                        if (remove) {
+                            id.held.splice(i, 1);
+                            i--;
+                            heldRemoved++;
+                        }
+                    }
+                }
+            }
+
+            if (wallet.aliases) {
+                for (const alias of Object.keys(wallet.aliases)) {
+                    let remove = false;
+                    try {
+                        const doc = await this.resolveDID(wallet.aliases[alias]);
+
+                        if (doc.didDocumentMetadata?.deactivated) {
+                            remove = true;
+                        }
+                    } catch {
+                        remove = true;
+                    }
+
+                    if (remove) {
+                        delete wallet.aliases[alias];
+                        aliasesRemoved++;
+                    }
+                }
+            }
+        });
+
+        return { idsRemoved, ownedRemoved, heldRemoved, aliasesRemoved };
+    }
+
+    async resolveSeedBank(): Promise<DidCidDocument> {
+        const keypair = await this.hdKeyPair();
+
+        const operation: Operation = {
+            type: "create",
+            created: new Date(0).toISOString(),
+            registration: {
+                version: 1,
+                type: "agent",
+                registry: this.defaultRegistry,
+            },
+            publicJwk: keypair.publicJwk,
+        };
+
+        const msgHash = this.cipher.hashJSON(operation);
+        const signatureHex = this.cipher.signHash(msgHash, keypair.privateJwk);
+        const signed: Operation = {
+            ...operation,
+            proof: {
+                type: "EcdsaSecp256k1Signature2019",
+                created: new Date(0).toISOString(),
+                verificationMethod: "#key-1",
+                proofPurpose: "authentication",
+                proofValue: hexToBase64url(signatureHex),
+            }
+        }
+        const did = await this.gatekeeper.createDID(signed);
+        return this.gatekeeper.resolveDID(did);
+    }
+
+    async updateSeedBank(doc: DidCidDocument): Promise<boolean> {
+        const keypair = await this.hdKeyPair();
+        const did = doc.didDocument?.id;
+        if (!did) {
+            throw new InvalidParameterError('seed bank missing DID');
+        }
+        const current = await this.gatekeeper.resolveDID(did);
+        const previd = current.didDocumentMetadata?.versionId;
+
+        const operation: Operation = {
+            type: "update",
+            did,
+            previd,
+            doc,
+        };
+
+        const msgHash = this.cipher.hashJSON(operation);
+        const signatureHex = this.cipher.signHash(msgHash, keypair.privateJwk);
+        const signed: Operation = {
+            ...operation,
+            proof: {
+                type: "EcdsaSecp256k1Signature2019",
+                created: new Date().toISOString(),
+                verificationMethod: `${did}#key-1`,
+                proofPurpose: "authentication",
+                proofValue: hexToBase64url(signatureHex),
+            }
+        };
+
+        return await this.gatekeeper.updateDID(signed);
+    }
+
+    async backupWallet(registry = this.defaultRegistry, wallet?: WalletFile): Promise<string> {
+
+        if (!wallet) {
+            wallet = await this.loadWallet();
+        }
+
+        const keypair = await this.hdKeyPair();
+        const seedBank = await this.resolveSeedBank();
+        const msg = JSON.stringify(wallet);
+        const backup = this.cipher.encryptMessage(keypair.publicJwk, msg);
+
+        const operation: Operation = {
+            type: "create",
+            created: new Date().toISOString(),
+            registration: {
+                version: 1,
+                type: "asset",
+                registry: registry,
+            },
+            controller: seedBank.didDocument?.id,
+            data: { backup: backup },
+        };
+
+        const msgHash = this.cipher.hashJSON(operation);
+        const signatureHex = this.cipher.signHash(msgHash, keypair.privateJwk);
+
+        const signed: Operation = {
+            ...operation,
+            proof: {
+                type: "EcdsaSecp256k1Signature2019",
+                created: new Date().toISOString(),
+                verificationMethod: `${seedBank.didDocument?.id}#key-1`,
+                proofPurpose: "authentication",
+                proofValue: hexToBase64url(signatureHex),
+            }
+        };
+
+        const backupDID = await this.gatekeeper.createDID(signed);
+
+        if (seedBank.didDocumentData && typeof seedBank.didDocumentData === 'object' && !Array.isArray(seedBank.didDocumentData)) {
+            const data = seedBank.didDocumentData as { wallet?: string };
+            data.wallet = backupDID;
+            await this.updateSeedBank(seedBank);
+        }
+
+        return backupDID;
+    }
+
+    async recoverWallet(did?: string): Promise<WalletFile> {
+        try {
+            if (!did) {
+                const seedBank = await this.resolveSeedBank();
+                if (seedBank.didDocumentData && typeof seedBank.didDocumentData === 'object' && !Array.isArray(seedBank.didDocumentData)) {
+                    const data = seedBank.didDocumentData as { wallet?: string };
+                    did = data.wallet;
+                }
+                if (!did) {
+                    throw new InvalidParameterError('No backup DID found');
+                }
+            }
+
+            const keypair = await this.hdKeyPair();
+            const data = await this.resolveAsset(did);
+            if (!data) {
+                throw new InvalidParameterError('No asset data found');
+            }
+
+            const castData = data as { backup?: string };
+
+            if (typeof castData.backup !== 'string') {
+                throw new InvalidParameterError('Asset "backup" is missing or not a string');
+            }
+
+            const backup = this.cipher.decryptMessage(keypair.privateJwk, castData.backup, keypair.publicJwk);
+            let wallet = JSON.parse(backup);
+
+            if (isWalletFile(wallet)) {
+                const mnemonic = await this.decryptMnemonic();
+                // Backup might have a different mnemonic passphase so re-encrypt
+                wallet.seed.mnemonicEnc = await encryptWithPassphrase(mnemonic, this.passphrase);
+            }
+
+            await this.mutateWallet(async (current) => {
+                // Clear all existing properties from the current wallet
+                // This ensures a clean slate before restoring the recovered wallet
+                for (const k in current) {
+                    delete current[k as keyof StoredWallet];
+                }
+
+                // Decrypt the wallet if needed
+                wallet = isWalletEncFile(wallet) ? await this.decryptWalletFromStorage(wallet) : wallet;
+
+                // Upgrade the recovered wallet to the latest version if needed
+                wallet = await this.upgradeWallet(wallet);
+
+                // Copy all properties from the recovered wallet into the cleared current wallet
+                // This effectively replaces the current wallet with the recovered one
+                Object.assign(current, wallet);
+            });
+
+            return this.loadWallet();
+        }
+        catch (error) {
+            // If we can't recover the wallet, just return the current one
+            return this.loadWallet();
+        }
+    }
+
+    async listIds(): Promise<string[]> {
+        const wallet = await this.loadWallet();
+        return Object.keys(wallet.ids);
+    }
+
+    async getCurrentId(): Promise<string | undefined> {
+        const wallet = await this.loadWallet();
+        return wallet.current;
+    }
+
+    async setCurrentId(name: string) {
+        await this.mutateWallet((wallet) => {
+            if (!(name in wallet.ids)) {
+                throw new UnknownIDError();
+            }
+            wallet.current = name;
+        });
+        return true;
+    }
+
+    didMatch(
+        did1: string,
+        did2: string
+    ): boolean {
+        const suffix1 = did1.split(':').pop();
+        const suffix2 = did2.split(':').pop();
+
+        return (suffix1 === suffix2);
+    }
+
+    async fetchIdInfo(id?: string, wallet?: WalletFile): Promise<IDInfo> {
+        // Callers should pass in the wallet if they are going to modify and save it later
+        if (!wallet) {
+            wallet = await this.loadWallet();
+        }
+
+        let idInfo = null;
+
+        if (id) {
+            if (id.startsWith('did')) {
+                for (const name of Object.keys(wallet.ids)) {
+                    const info = wallet.ids[name];
+
+                    if (this.didMatch(id, info.did)) {
+                        idInfo = info;
+                        break;
+                    }
+                }
+            }
+            else {
+                idInfo = wallet.ids[id];
+            }
+        }
+        else {
+            if (!wallet.current) {
+                throw new KeymasterError('No current ID');
+            }
+
+            idInfo = wallet.ids[wallet.current];
+        }
+
+        if (!idInfo) {
+            throw new UnknownIDError();
+        }
+
+        return idInfo;
+    }
+
+    async hdKeyPair(): Promise<EcdsaJwkPair> {
+        const wallet = await this.loadWallet();
+        const hdkey = await this.getHDKeyFromCacheOrMnemonic(wallet);
+        return this.cipher.generateJwk(hdkey.privateKey!);
+    }
+
+    getPublicKeyJwk(doc: DidCidDocument): EcdsaJwkPublic {
+        // TBD Return the right public key, not just the first one
+        if (!doc.didDocument) {
+            throw new KeymasterError('Missing didDocument.');
+        }
+        const verificationMethods = doc.didDocument.verificationMethod;
+        if (!verificationMethods || verificationMethods.length === 0) {
+            throw new KeymasterError('The DID document does not contain any verification methods.');
+        }
+        const publicKeyJwk = verificationMethods[0].publicKeyJwk;
+        if (!publicKeyJwk) {
+            throw new KeymasterError('The publicKeyJwk is missing in the first verification method.');
+        }
+        return publicKeyJwk;
+    }
+
+    async fetchKeyPair(name?: string): Promise<EcdsaJwkPair | null> {
+        const wallet = await this.loadWallet();
+        const id = await this.fetchIdInfo(name);
+        const hdkey = await this.getHDKeyFromCacheOrMnemonic(wallet);
+        const doc = await this.resolveDID(id.did, { confirm: true });
+        const confirmedPublicKeyJwk = this.getPublicKeyJwk(doc);
+
+        for (let i = id.index; i >= 0; i--) {
+            const path = `m/44'/0'/${id.account}'/0/${i}`;
+            const didkey = hdkey.derive(path);
+            const keypair = this.cipher.generateJwk(didkey.privateKey!);
+
+            if (keypair.publicJwk.x === confirmedPublicKeyJwk.x &&
+                keypair.publicJwk.y === confirmedPublicKeyJwk.y
+            ) {
+                return keypair;
+            }
+        }
+
+        return null;
+    }
+
+    async createAsset(
+        data: unknown,
+        options: CreateAssetOptions = {}
+    ): Promise<string> {
+        let { registry = this.defaultRegistry, controller, validUntil, alias } = options;
+
+        if (validUntil) {
+            const validate = new Date(validUntil);
+
+            if (isNaN(validate.getTime())) {
+                throw new InvalidParameterError('options.validUntil');
+            }
+        }
+
+        if (alias) {
+            const wallet = await this.loadWallet();
+            this.validateAlias(alias, wallet, 'alias');
+        }
+
+        if (!data) {
+            throw new InvalidParameterError('data');
+        }
+
+        const id = await this.fetchIdInfo(controller);
+        const block = await this.gatekeeper.getBlock(registry);
+        const blockid = block?.hash;
+
+        const operation: Operation = {
+            type: "create",
+            created: new Date().toISOString(),
+            blockid,
+            registration: {
+                version: 1,
+                type: "asset",
+                registry,
+                validUntil
+            },
+            controller: id.did,
+            data,
+        };
+
+        const signed = await this.addProof(operation, controller, "authentication");
+        const did = await this.gatekeeper.createDID(signed);
+
+        // Keep assets that will be garbage-collected out of the owned list
+        if (!validUntil) {
+            await this.addToOwned(did);
+        }
+
+        if (alias) {
+            await this.addAlias(alias, did);
+        }
+
+        return did;
+    }
+
+    async cloneAsset(
+        id: string,
+        options: CreateAssetOptions = {}
+    ): Promise<string> {
+        const assetDoc = await this.resolveDID(id);
+
+        if (assetDoc.didDocumentRegistration?.type !== 'asset') {
+            throw new InvalidParameterError('id');
+        }
+
+        const assetData = assetDoc.didDocumentData || {};
+        const cloneData = { ...assetData, cloned: assetDoc.didDocument!.id };
+
+        return this.createAsset(cloneData, options);
+    }
+
+    async generateImageAsset(filename: string, buffer: Buffer): Promise<ImageFileAsset> {
+        let metadata;
+
+        try {
+            metadata = imageSize(buffer);
+        }
+        catch (error) {
+            throw new InvalidParameterError('buffer');
+        }
+
+        const cid = await this.gatekeeper.addData(buffer);
+
+        const file: FileAsset = {
+            cid,
+            filename,
+            type: `image/${metadata.type}`,
+            bytes: buffer.length,
+        };
+
+        const image: ImageAsset = {
+            width: metadata.width!,
+            height: metadata.height!,
+        };
+
+        return { file, image };
+    }
+
+    async createImage(
+        buffer: Buffer,
+        options: FileAssetOptions = {}
+    ): Promise<string> {
+        const filename = options.filename || 'image';
+        const { file, image } = await this.generateImageAsset(filename, buffer);
+
+        return this.createAsset({ file, image }, options);
+    }
+
+    async updateImage(
+        id: string,
+        buffer: Buffer,
+        options: FileAssetOptions = {}
+    ): Promise<boolean> {
+        const filename = options.filename || 'image';
+        const { file, image } = await this.generateImageAsset(filename, buffer);
+
+        return this.mergeData(id, { file, image });
+    }
+
+    async getImage(id: string): Promise<ImageFileAsset | null> {
+        const asset = await this.resolveAsset(id) as { file?: FileAsset; image?: ImageAsset };
+
+        if (!asset.file || !asset.file.cid || !asset.image) {
+            return null;
+        }
+
+        const buffer = await this.gatekeeper.getData(asset.file.cid);
+        if (buffer) {
+            asset.file.data = buffer;
+        }
+
+        return { file: asset.file, image: asset.image };
+    }
+
+    async testImage(id: string): Promise<boolean> {
+        try {
+            const image = await this.getImage(id);
+            return image !== null;
+        }
+        catch (error) {
+            return false;
+        }
+    }
+
+    async getMimeType(buffer: Buffer): Promise<string> {
+        // Try magic number detection
+        const result = await fileTypeFromBuffer(buffer);
+        if (result) return result.mime;
+
+        // Convert to UTF-8 string if decodable
+        const text = buffer.toString('utf8');
+
+        // Check for JSON
+        try {
+            JSON.parse(text);
+            return 'application/json';
+        } catch { }
+
+        // Default to plain text if printable ASCII
+        // eslint-disable-next-line
+        if (/^[\x09\x0A\x0D\x20-\x7E]*$/.test(text.replace(/\n/g, ''))) {
+            return 'text/plain';
+        }
+
+        // Fallback
+        return 'application/octet-stream';
+    }
+
+    async generateFileAsset(
+        filename: string,
+        buffer: Buffer,
+    ): Promise<FileAsset> {
+        const cid = await this.gatekeeper.addData(buffer);
+        const type = await this.getMimeType(buffer);
+
+        const file: FileAsset = {
+            cid,
+            filename,
+            type,
+            bytes: buffer.length,
+        };
+
+        return file;
+    }
+
+    async createFile(
+        buffer: Buffer,
+        options: FileAssetOptions = {}
+    ): Promise<string> {
+        const filename = options.filename || 'file';
+        const file = await this.generateFileAsset(filename, buffer);
+
+        return this.createAsset({ file }, options);
+    }
+
+    async updateFile(
+        id: string,
+        buffer: Buffer,
+        options: FileAssetOptions = {}
+    ): Promise<boolean> {
+        const filename = options.filename || 'file';
+        const file = await this.generateFileAsset(filename, buffer);
+
+        return this.mergeData(id, { file });
+    }
+
+    async getFile(id: string): Promise<FileAsset | null> {
+        const asset = await this.resolveAsset(id) as { file?: FileAsset };
+        const file = asset.file;
+
+        if (!file || !file.cid) {
+            return null;
+        }
+
+        const buffer = await this.gatekeeper.getData(file.cid);
+        if (buffer) {
+            file.data = buffer;
+        }
+
+        return file;
+    }
+
+    async testFile(id: string): Promise<boolean> {
+        try {
+            const file = await this.getFile(id);
+            return file !== null;
+        }
+        catch (error) {
+            return false;
+        }
+    }
+
+    async encryptMessage(
+        msg: string,
+        receiver: string,
+        options: EncryptOptions = {}
+    ): Promise<string> {
+        const {
+            encryptForSender = true,
+            includeHash = false,
+        } = options;
+
+        const senderKeypair = await this.fetchKeyPair();
+        if (!senderKeypair) {
+            throw new KeymasterError('No valid sender keypair');
+        }
+
+        const doc = await this.resolveDID(receiver, { confirm: true });
+        const receivePublicJwk = this.getPublicKeyJwk(doc);
+
+        const cipher_sender = encryptForSender ? this.cipher.encryptMessage(senderKeypair.publicJwk, msg) : null;
+        const cipher_receiver = this.cipher.encryptMessage(receivePublicJwk, msg);
+        const cipher_hash = includeHash ? this.cipher.hashMessage(msg) : null;
+
+        const encrypted: EncryptedMessage = {
+            cipher_hash,
+            cipher_sender,
+            cipher_receiver,
+        }
+
+        return await this.createAsset({ encrypted }, options);
+    }
+
+    private async decryptWithDerivedKeys(wallet: WalletFile, id: IDInfo, senderPublicJwk: EcdsaJwkPublic, ciphertext: string): Promise<string> {
+        const hdkey = await this.getHDKeyFromCacheOrMnemonic(wallet);
+
+        // Try all private keys for this ID, starting with the most recent and working backward
+        let index = id.index;
+        while (index >= 0) {
+            const path = `m/44'/0'/${id.account}'/0/${index}`;
+            const didkey = hdkey.derive(path);
+            const receiverKeypair = this.cipher.generateJwk(didkey.privateKey!);
+            try {
+                return this.cipher.decryptMessage(receiverKeypair.privateJwk, ciphertext, senderPublicJwk);
+            }
+            catch (error) {
+                index -= 1;
+            }
+        }
+
+        throw new KeymasterError("ID can't decrypt ciphertext");
+    }
+
+    async decryptMessage(did: string): Promise<string> {
+        const wallet = await this.loadWallet();
+        const id = await this.fetchIdInfo();
+
+        const msgDoc = await this.resolveDID(did);
+        const asset = msgDoc.didDocumentData;
+
+        if (!asset) {
+            throw new InvalidParameterError('did not encrypted');
+        }
+
+        const castAsset = asset as { encrypted?: EncryptedMessage, cipher_hash?: string };
+        if (!castAsset.encrypted && !castAsset.cipher_hash) {
+            throw new InvalidParameterError('did not encrypted');
+        }
+
+        const crypt = (castAsset.encrypted ? castAsset.encrypted : castAsset) as EncryptedMessage;
+
+        // Derive sender and created from the message DID document,
+        // falling back to fields in the asset for legacy messages
+        const sender = crypt.sender || msgDoc.didDocument?.controller;
+        const created = crypt.created || msgDoc.didDocumentMetadata?.created;
+
+        if (!sender) {
+            throw new InvalidParameterError('Sender DID could not be determined from message or DID document');
+        }
+
+        const senderDoc = await this.resolveDID(sender, { confirm: true, versionTime: created });
+        const senderPublicJwk = this.getPublicKeyJwk(senderDoc);
+
+        const ciphertext = (sender === id.did && crypt.cipher_sender) ? crypt.cipher_sender : crypt.cipher_receiver;
+        return await this.decryptWithDerivedKeys(wallet, id, senderPublicJwk, ciphertext!);
+    }
+
+    async encryptJSON(
+        json: unknown,
+        did: string,
+        options: EncryptOptions = {}
+    ): Promise<string> {
+        const plaintext = JSON.stringify(json);
+        return this.encryptMessage(plaintext, did, options);
+    }
+
+    async decryptJSON(did: string): Promise<unknown> {
+        const plaintext = await this.decryptMessage(did);
+
+        try {
+            return JSON.parse(plaintext);
+        }
+        catch (error) {
+            throw new InvalidParameterError('did not encrypted JSON');
+        }
+    }
+
+    async addProof<T extends object>(
+        obj: T,
+        controller?: string,
+        proofPurpose: ProofPurpose = "assertionMethod"
+    ): Promise<T & { proof: Proof }> {
+        if (obj == null) {
+            throw new InvalidParameterError('obj');
+        }
+
+        // Fetches current ID if name is missing
+        const id = await this.fetchIdInfo(controller);
+        const keypair = await this.fetchKeyPair(controller);
+
+        if (!keypair) {
+            throw new KeymasterError('addProof: no keypair');
+        }
+
+        // Get the key fragment from the DID document
+        const doc = await this.resolveDID(id.did, { confirm: true });
+        const keyFragment = doc.didDocument?.verificationMethod?.[0]?.id || '#key-1';
+
+        try {
+            const msgHash = this.cipher.hashJSON(obj);
+            const signatureHex = this.cipher.signHash(msgHash, keypair.privateJwk);
+            const proofValue = hexToBase64url(signatureHex);
+
+            return {
+                ...obj,
+                proof: {
+                    type: "EcdsaSecp256k1Signature2019",
+                    created: new Date().toISOString(),
+                    verificationMethod: `${id.did}${keyFragment}`,
+                    proofPurpose,
+                    proofValue,
+                }
+            };
+        }
+        catch (error) {
+            throw new InvalidParameterError('obj');
+        }
+    }
+
+    async verifyProof<T extends PossiblyProofed>(obj: T): Promise<boolean> {
+        if (!obj?.proof) {
+            return false;
+        }
+
+        const { proof } = obj;
+
+        if (proof.type !== "EcdsaSecp256k1Signature2019") {
+            return false;
+        }
+
+        if (!proof.verificationMethod) {
+            return false;
+        }
+
+        // Extract DID from verificationMethod
+        const [signerDid] = proof.verificationMethod.split('#');
+
+        const jsonCopy = JSON.parse(JSON.stringify(obj));
+        delete jsonCopy.proof;
+        const msgHash = this.cipher.hashJSON(jsonCopy);
+
+        const doc = await this.resolveDID(signerDid, { versionTime: proof.created });
+        const publicJwk = this.getPublicKeyJwk(doc);
+
+        try {
+            const signatureHex = base64urlToHex(proof.proofValue);
+            return this.cipher.verifySig(msgHash, signatureHex, publicJwk);
+        }
+        catch (error) {
+            return false;
+        }
+    }
+
+    async updateDID(id: string, doc: DidCidDocument): Promise<boolean> {
+        const did = await this.lookupDID(id);
+        const current = await this.resolveDID(did);
+        const previd = current.didDocumentMetadata?.versionId;
+
+        // Strip metadata fields from the update doc
+        delete doc.didDocumentMetadata;
+        delete doc.didResolutionMetadata;
+
+        const block = await this.gatekeeper.getBlock(current.didDocumentRegistration!.registry);
+        const blockid = block?.hash;
+
+        const operation: Operation = {
+            type: "update",
+            did,
+            previd,
+            blockid,
+            doc,
+        };
+
+        let controller;
+
+        if (current.didDocumentRegistration?.type === 'agent') {
+            controller = current.didDocument?.id;
+        }
+        else if (current.didDocumentRegistration?.type === 'asset') {
+            controller = current.didDocument?.controller;
+        }
+
+        const signed = await this.addProof(operation, controller, "authentication");
+        return this.gatekeeper.updateDID(signed);
+    }
+
+    async revokeDID(id: string): Promise<boolean> {
+        const did = await this.lookupDID(id);
+        const current = await this.resolveDID(did);
+        const previd = current.didDocumentMetadata?.versionId;
+        const block = await this.gatekeeper.getBlock(current.didDocumentRegistration!.registry);
+        const blockid = block?.hash;
+
+        const operation: Operation = {
+            type: "delete",
+            did,
+            previd,
+            blockid
+        };
+
+        let controller;
+
+        if (current.didDocumentRegistration?.type === 'agent') {
+            controller = current.didDocument?.id;
+        }
+        else if (current.didDocumentRegistration?.type === 'asset') {
+            controller = current.didDocument?.controller;
+        }
+
+        const signed = await this.addProof(operation, controller, "authentication");
+
+        const ok = await this.gatekeeper.deleteDID(signed);
+
+        if (ok && current.didDocument?.controller) {
+            await this.removeFromOwned(did, current.didDocument.controller);
+        }
+
+        return ok;
+    }
+
+    async addToOwned(
+        did: string,
+        owner?: string
+    ): Promise<boolean> {
+        await this.mutateWallet(async (wallet) => {
+            const id = await this.fetchIdInfo(owner, wallet);
+            const owned = new Set(id.owned);
+            owned.add(did);
+            id.owned = Array.from(owned);
+        });
+        return true;
+    }
+
+    async removeFromOwned(
+        did: string,
+        owner: string
+    ): Promise<boolean> {
+        let ownerFound = false;
+        await this.mutateWallet(async (wallet) => {
+            const id = await this.fetchIdInfo(owner, wallet);
+            if (!id.owned) {
+                return;
+            }
+            ownerFound = true;
+            id.owned = id.owned.filter(item => item !== did);
+        });
+        return ownerFound;
+    }
+
+    async addToHeld(did: string): Promise<boolean> {
+        await this.mutateWallet((wallet) => {
+            const id = wallet.ids[wallet.current!];
+            const held = new Set(id.held);
+            held.add(did);
+            id.held = Array.from(held);
+        });
+        return true;
+    }
+
+    async removeFromHeld(did: string): Promise<boolean> {
+        let changed = false;
+        await this.mutateWallet((wallet) => {
+            const id = wallet.ids[wallet.current!];
+            const held = new Set(id.held);
+            if (held.delete(did)) {
+                id.held = Array.from(held);
+                changed = true;
+            }
+        });
+        return changed;
+    }
+
+    async lookupDID(name: string): Promise<string> {
+        try {
+            if (name.startsWith('did:')) {
+                return name;
+            }
+        }
+        catch {
+            throw new InvalidDIDError();
+        }
+
+        const wallet = await this.loadWallet();
+
+        if (wallet.aliases && name in wallet.aliases) {
+            return wallet.aliases[name];
+        }
+
+        if (wallet.ids && name in wallet.ids) {
+            return wallet.ids[name].did;
+        }
+
+        throw new UnknownIDError();
+    }
+
+    async resolveDID(
+        did: string,
+        options?: ResolveDIDOptions
+    ): Promise<DidCidDocument> {
+        const actualDid = await this.lookupDID(did);
+        const docs = await this.gatekeeper.resolveDID(actualDid, options);
+
+        if (docs.didResolutionMetadata?.error) {
+            if (docs.didResolutionMetadata.error === 'notFound') {
+                throw new InvalidDIDError('unknown');
+            }
+
+            if (docs.didResolutionMetadata.error === 'invalidDid') {
+                throw new InvalidDIDError('bad format');
+            }
+        }
+
+        const controller = docs.didDocument?.controller || docs.didDocument?.id;
+        const isOwned = await this.idInWallet(controller);
+
+        // Convert versionSequence string to numeric version
+        const versionSequence = docs.didDocumentMetadata?.versionSequence;
+        const version = versionSequence ? parseInt(versionSequence, 10) : undefined;
+
+        // Augment the DID document metadata with the DID ownership status and numeric version
+        docs.didDocumentMetadata = {
+            ...docs.didDocumentMetadata,
+            version,
+            isOwned,
+        } as DocumentMetadata & { isOwned?: boolean };
+
+        return docs;
+    }
+
+    async idInWallet(did?: string): Promise<boolean> {
+        try {
+            await this.fetchIdInfo(did);
+            return true;
+        }
+        catch (error) {
+            return false;
+        }
+    }
+
+    async resolveAsset(did: string, options?: ResolveDIDOptions): Promise<any> {
+        const doc = await this.resolveDID(did, options);
+
+        if (!doc?.didDocument?.controller || !doc?.didDocumentData || doc.didDocumentMetadata?.deactivated) {
+            return {};
+        }
+
+        return doc.didDocumentData;
+    }
+
+    async mergeData(
+        did: string,
+        data: Record<string, unknown>
+    ): Promise<boolean> {
+        const doc = await this.resolveDID(did);
+        const currentData = doc.didDocumentData as Record<string, unknown> || {};
+
+        const updatedData = { ...currentData, ...data };
+
+        for (const key of Object.keys(updatedData)) {
+            if (updatedData[key] === null) delete updatedData[key];
+        }
+
+        return this.updateDID(did, { didDocumentData: updatedData });
+    }
+
+    async transferAsset(
+        id: string,
+        controller: string
+    ): Promise<boolean> {
+        const assetDoc = await this.resolveDID(id);
+
+        if (assetDoc.didDocumentRegistration?.type !== 'asset') {
+            throw new InvalidParameterError('id');
+        }
+
+        if (assetDoc.didDocument!.controller === controller) {
+            return true;
+        }
+
+        const agentDoc = await this.resolveDID(controller);
+
+        if (agentDoc.didDocumentRegistration?.type !== 'agent') {
+            throw new InvalidParameterError('controller');
+        }
+
+        const assetDID = assetDoc.didDocument!.id;
+        const prevOwner = assetDoc.didDocument!.controller;
+
+        const updatedDidDocument = {
+            ...assetDoc.didDocument!,
+            controller: agentDoc.didDocument!.id,
+        };
+
+        const ok = await this.updateDID(id, { didDocument: updatedDidDocument });
+
+        if (ok && assetDID && prevOwner) {
+            await this.removeFromOwned(assetDID, prevOwner);
+
+            try {
+                await this.addToOwned(assetDID, controller);
+            }
+            catch (error) {
+                // New controller is not in our wallet
+            }
+        }
+
+        return ok;
+    }
+
+    async listAssets(owner?: string) {
+        const id = await this.fetchIdInfo(owner);
+        return id.owned || [];
+    }
+
+    validateAlias(
+        alias: string,
+        wallet?: WalletFile,
+        label: string = 'name'
+    ) {
+        if (typeof alias !== 'string' || !alias.trim()) {
+            throw new InvalidParameterError(`${label} must be a non-empty string`);
+        }
+
+        alias = alias.trim(); // Remove leading/trailing whitespace
+
+        if (alias.length > this.maxAliasLength) {
+            throw new InvalidParameterError(`${label} too long`);
+        }
+
+        if (/[^\P{Cc}]/u.test(alias)) {
+            throw new InvalidParameterError(`${label} contains unprintable characters`);
+        }
+
+        const alreadyUsedError = `${label} already used`;
+
+        if (wallet && wallet.aliases && alias in wallet.aliases) {
+            throw new InvalidParameterError(alreadyUsedError);
+        }
+
+        if (wallet && wallet.ids && alias in wallet.ids) {
+            throw new InvalidParameterError(alreadyUsedError);
+        }
+
+        return alias;
+    }
+
+    async createId(
+        name: string,
+        options: { registry?: string } = {}
+    ): Promise<string> {
+        let did = '';
+        await this.mutateWallet(async (wallet) => {
+            const account = wallet.counter;
+            const index = 0;
+            const signed = await this.createIdOperation(name, account, options);
+
+            did = await this.gatekeeper.createDID(signed);
+
+            wallet.ids[name] = { did, account, index };
+            wallet.counter += 1;
+            wallet.current = name;
+        });
+
+        return did;
+    }
+
+    async createIdOperation(
+        name: string,
+        account: number = 0,
+        options: { registry?: string } = {}
+    ): Promise<Operation> {
+        const { registry = this.defaultRegistry } = options;
+        const wallet = await this.loadWallet();
+
+        name = this.validateAlias(name, wallet);
+
+        const hdkey = await this.getHDKeyFromCacheOrMnemonic(wallet);
+        const path = `m/44'/0'/${account}'/0/0`;
+        const didkey = hdkey.derive(path);
+        const keypair = this.cipher.generateJwk(didkey.privateKey!);
+
+        const block = await this.gatekeeper.getBlock(registry);
+        const blockid = block?.hash;
+
+        const operation: Operation = {
+            type: 'create',
+            created: new Date().toISOString(),
+            blockid,
+            registration: {
+                version: 1,
+                type: 'agent',
+                registry
+            },
+            publicJwk: keypair.publicJwk,
+        };
+
+        const msgHash = this.cipher.hashJSON(operation);
+        const signatureHex = this.cipher.signHash(msgHash, keypair.privateJwk);
+        const signed: Operation = {
+            ...operation,
+            proof: {
+                type: "EcdsaSecp256k1Signature2019",
+                created: new Date().toISOString(),
+                verificationMethod: "#key-1",
+                proofPurpose: "authentication",
+                proofValue: hexToBase64url(signatureHex),
+            },
+        };
+        return signed;
+    }
+
+    async removeId(name: string): Promise<boolean> {
+        await this.mutateWallet((wallet) => {
+            if (!(name in wallet.ids)) {
+                throw new UnknownIDError();
+            }
+            delete wallet.ids[name];
+            if (wallet.current === name) {
+                wallet.current = Object.keys(wallet.ids)[0] || '';
+            }
+        });
+        return true;
+    }
+
+    async renameId(
+        id: string,
+        name: string
+    ): Promise<boolean> {
+        await this.mutateWallet((wallet) => {
+            name = this.validateAlias(name);
+
+            if (!(id in wallet.ids)) {
+                throw new UnknownIDError();
+            }
+            if (name in wallet.ids) {
+                throw new InvalidParameterError('name already used');
+            }
+
+            wallet.ids[name] = wallet.ids[id];
+            delete wallet.ids[id];
+
+            if (wallet.current && wallet.current === id) {
+                wallet.current = name;
+            }
+        });
+        return true;
+    }
+
+    async backupId(id?: string): Promise<boolean> {
+        // Backs up current ID if id is not provided
+        const wallet = await this.loadWallet();
+        const name = id || wallet.current;
+        if (!name) {
+            throw new InvalidParameterError('no current ID');
+        }
+        const idInfo = await this.fetchIdInfo(name, wallet);
+        const keypair = await this.hdKeyPair();
+        const data = {
+            name: name,
+            id: idInfo,
+        };
+        const msg = JSON.stringify(data);
+        const backup = this.cipher.encryptMessage(keypair.publicJwk, msg);
+        const doc = await this.resolveDID(idInfo.did);
+        const registry = doc.didDocumentRegistration?.registry;
+        if (!registry) {
+            throw new InvalidParameterError('no registry found for agent DID');
+        }
+
+        const backupStoreDid = await this.createAsset({ backup: backup }, { registry, controller: name });
+
+        if (doc.didDocumentData) {
+            const currentData = doc.didDocumentData as { backupStore?: string };
+            const updatedData = { ...currentData, backupStore: backupStoreDid };
+            return this.updateDID(name, { didDocumentData: updatedData });
+        }
+        return false;
+    }
+
+    async recoverId(did: string): Promise<string> {
+        try {
+            const keypair = await this.hdKeyPair();
+
+            const doc = await this.resolveDID(did);
+            const docData = doc.didDocumentData as { backupStore?: string };
+            if (!docData.backupStore) {
+                throw new InvalidDIDError('didDocumentData missing backupStore');
+            }
+
+            const backupStore = await this.resolveAsset(docData.backupStore) as { backup?: string };
+            if (typeof backupStore.backup !== 'string') {
+                throw new InvalidDIDError('backup not found in backupStore');
+            }
+
+            const backup = this.cipher.decryptMessage(keypair.privateJwk, backupStore.backup, keypair.publicJwk);
+            const data = JSON.parse(backup) as { name: string; id: IDInfo };
+
+            await this.mutateWallet((wallet) => {
+                if (wallet.ids[data.name]) {
+                    throw new KeymasterError(`${data.name} already exists in wallet`);
+                }
+                wallet.ids[data.name] = data.id;
+                wallet.current = data.name;
+                wallet.counter += 1;
+            });
+
+            return data.name;
+        } catch (error: any) {
+            if (error.type === 'Keymaster') {
+                throw error;
+            } else {
+                throw new InvalidDIDError();
+            }
+        }
+    }
+
+    async rotateKeys(): Promise<boolean> {
+        let ok = false;
+
+        await this.mutateWallet(async (wallet) => {
+            const id = wallet.ids[wallet.current!];
+            const nextIndex = id.index + 1;
+
+            const hdkey = await this.getHDKeyFromCacheOrMnemonic(wallet);
+            const path = `m/44'/0'/${id.account}'/0/${nextIndex}`;
+            const didkey = hdkey.derive(path);
+            const keypair = this.cipher.generateJwk(didkey.privateKey!);
+
+            const doc = await this.resolveDID(id.did);
+
+            if (!doc.didDocumentMetadata?.confirmed) {
+                throw new KeymasterError('Cannot rotate keys');
+            }
+            if (!doc.didDocument?.verificationMethod) {
+                throw new KeymasterError('DID Document missing verificationMethod');
+            }
+
+            const vmethod = { ...doc.didDocument.verificationMethod[0] };
+            vmethod.id = `#key-${nextIndex + 1}`;
+            vmethod.publicKeyJwk = keypair.publicJwk;
+
+            const updatedDidDocument = {
+                ...doc.didDocument,
+                verificationMethod: [vmethod],
+                authentication: [vmethod.id],
+                assertionMethod: [vmethod.id],
+            };
+
+            ok = await this.updateDID(id.did, { didDocument: updatedDidDocument });
+            if (!ok) {
+                throw new KeymasterError('Cannot rotate keys');
+            }
+
+            id.index = nextIndex; // persist in same mutation
+        });
+
+        return ok;
+    }
+
+    async listAliases(
+        options: {
+            includeIDs?: boolean
+        } = {}
+    ): Promise<Record<string, string>> {
+        const { includeIDs = false } = options;
+        const wallet = await this.loadWallet();
+        const aliases = { ...(wallet.aliases || {}) };
+
+        if (includeIDs) {
+            for (const [name, id] of Object.entries(wallet.ids || {})) {
+                aliases[name] = id.did;
+            }
+        }
+
+        return aliases;
+    }
+
+    async addAlias(
+        alias: string,
+        did: string
+    ): Promise<boolean> {
+        await this.mutateWallet((wallet) => {
+            if (!wallet.aliases) {
+                wallet.aliases = {};
+            }
+            alias = this.validateAlias(alias, wallet, 'alias');
+            wallet.aliases[alias] = did;
+        });
+        return true;
+    }
+
+    async getAlias(alias: string): Promise<string | null> {
+        const wallet = await this.loadWallet();
+
+        if (wallet.aliases && alias in wallet.aliases) {
+            return wallet.aliases[alias];
+        }
+
+        return null;
+    }
+
+    async removeAlias(alias: string): Promise<boolean> {
+        await this.mutateWallet((wallet) => {
+            if (!wallet.aliases || !(alias in wallet.aliases)) {
+                return;
+            }
+            delete wallet.aliases[alias];
+        });
+        return true;
+    }
+
+    async addNostr(name?: string): Promise<NostrKeys> {
+        const keypair = await this.fetchKeyPair(name);
+        if (!keypair) {
+            throw new InvalidParameterError('id');
+        }
+        const nostr = this.cipher.jwkToNostr(keypair.publicJwk);
+        const id = await this.fetchIdInfo(name);
+        await this.mergeData(id.did, { nostr });
+        return nostr;
+    }
+
+    async removeNostr(name?: string): Promise<boolean> {
+        const id = await this.fetchIdInfo(name);
+        return this.mergeData(id.did, { nostr: null });
+    }
+
+    async exportNsec(name?: string): Promise<string> {
+        const keypair = await this.fetchKeyPair(name);
+        if (!keypair) {
+            throw new InvalidParameterError('id');
+        }
+        return this.cipher.jwkToNsec(keypair.privateJwk);
+    }
+
+    async signNostrEvent(event: NostrEvent): Promise<NostrEvent> {
+        const keypair = await this.fetchKeyPair();
+        if (!keypair) {
+            throw new InvalidParameterError('id');
+        }
+        const nostr = this.cipher.jwkToNostr(keypair.publicJwk);
+        const serialized = JSON.stringify([
+            0,
+            nostr.pubkey,
+            event.created_at,
+            event.kind,
+            event.tags,
+            event.content,
+        ]);
+        const id = this.cipher.hashMessage(serialized);
+        const sig = this.cipher.signSchnorr(id, keypair.privateJwk);
+        return {
+            ...event,
+            id,
+            pubkey: nostr.pubkey,
+            sig,
+        };
+    }
+
+    // Lightning helpers
+
+    private requireDrawbridge(): DrawbridgeInterface {
+        const drawbridge = this.gatekeeper as DrawbridgeInterface;
+        if (typeof drawbridge.createLightningWallet !== 'function') {
+            throw new LightningUnavailableError('Gateway does not support Lightning');
+        }
+        return drawbridge;
+    }
+
+    private async getLightningConfig(name?: string): Promise<LightningConfig> {
+        const drawbridge = this.requireDrawbridge();
+        const url = drawbridge.url;
+        let wallet = await this.loadWallet();
+        let idInfo = await this.fetchIdInfo(name, wallet);
+
+        if (!idInfo.lightning) {
+            throw new LightningNotConfiguredError(`No Lightning wallet configured for ${idInfo.did}`);
+        }
+
+        // Migrate old flat format to per-URL dictionary
+        if ('walletId' in idInfo.lightning) {
+            await this.mutateWallet(async (wallet) => {
+                const idInfo = await this.fetchIdInfo(name, wallet);
+                if (idInfo.lightning && 'walletId' in idInfo.lightning) {
+                    idInfo.lightning = { [url]: idInfo.lightning as LightningConfig };
+                }
+            });
+            wallet = await this.loadWallet();
+            idInfo = await this.fetchIdInfo(name, wallet);
+        }
+
+        const config = (idInfo.lightning as Record<string, LightningConfig>)[url];
+        if (!config) {
+            throw new LightningNotConfiguredError(`No Lightning wallet configured for ${idInfo.did} on ${url}`);
+        }
+        return config;
+    }
+
+    // Lightning methods
+
+    async addLightning(name?: string): Promise<LightningConfig> {
+        try {
+            return await this.getLightningConfig(name);
+        } catch (e: any) {
+            if (e.type !== LightningNotConfiguredError.type) throw e;
+        }
+
+        const drawbridge = this.requireDrawbridge();
+        const url = drawbridge.url;
+
+        let result!: LightningConfig;
+
+        await this.mutateWallet(async (wallet) => {
+            const idInfo = await this.fetchIdInfo(name, wallet);
+
+            const store = (idInfo.lightning || {}) as Record<string, LightningConfig>;
+            const walletName = `archon-${idInfo.did.split(':').pop()?.substring(0, 12)}`;
+            const created = await drawbridge.createLightningWallet(walletName);
+
+            store[url] = {
+                walletId: created.walletId,
+                adminKey: created.adminKey,
+                invoiceKey: created.invoiceKey,
+            };
+
+            idInfo.lightning = store;
+            result = store[url];
+        });
+
+        return result;
+    }
+
+    async removeLightning(name?: string): Promise<boolean> {
+        // Migrate old format if possible (ignore errors)
+        try { await this.getLightningConfig(name); } catch { /* ok */ }
+
+        // Try to get URL for targeted removal; fall back to removing all
+        const gk = this.gatekeeper as { url?: string };
+        const url = gk.url ? new URL(gk.url).origin : null;
+
+        await this.mutateWallet(async (wallet) => {
+            const idInfo = await this.fetchIdInfo(name, wallet);
+
+            if (!idInfo.lightning) return;
+
+            if (url) {
+                const store = idInfo.lightning as Record<string, LightningConfig>;
+                delete store[url];
+
+                if (Object.keys(store).length === 0) {
+                    delete idInfo.lightning;
+                }
+            } else {
+                delete idInfo.lightning;
+            }
+        });
+        return true;
+    }
+
+    async getLightningBalance(name?: string): Promise<LightningBalance> {
+        const drawbridge = this.requireDrawbridge();
+        const config = await this.getLightningConfig(name);
+        return drawbridge.getLightningBalance(config.invoiceKey);
+    }
+
+    async createLightningInvoice(amount: number, memo: string = '', name?: string): Promise<LightningInvoice> {
+        if (!amount || amount <= 0) {
+            throw new InvalidParameterError('amount');
+        }
+        const drawbridge = this.requireDrawbridge();
+        const config = await this.getLightningConfig(name);
+        return drawbridge.createLightningInvoice(config.invoiceKey, amount, memo);
+    }
+
+    async payLightningInvoice(bolt11: string, name?: string): Promise<LightningPayment> {
+        if (!bolt11) {
+            throw new InvalidParameterError('bolt11');
+        }
+        const drawbridge = this.requireDrawbridge();
+        const config = await this.getLightningConfig(name);
+        return drawbridge.payLightningInvoice(config.adminKey, bolt11);
+    }
+
+    async checkLightningPayment(paymentHash: string, name?: string): Promise<LightningPaymentStatus> {
+        if (!paymentHash) {
+            throw new InvalidParameterError('paymentHash');
+        }
+        const drawbridge = this.requireDrawbridge();
+        const config = await this.getLightningConfig(name);
+        const data = await drawbridge.checkLightningPayment(config.invoiceKey, paymentHash);
+        return {
+            paid: data.paid,
+            preimage: data.preimage,
+            paymentHash,
+        };
+    }
+
+    async decodeLightningInvoice(bolt11: string): Promise<DecodedLightningInvoice> {
+        if (!bolt11) {
+            throw new InvalidParameterError('bolt11');
+        }
+
+        const decoded = decodeBolt11(bolt11);
+        const info: DecodedLightningInvoice = {};
+
+        let timestamp: number | undefined;
+
+        for (const section of decoded.sections) {
+            switch (section.name) {
+            case 'amount':
+                info.amount = `${parseInt(section.value) / 1000} sats`;
+                break;
+            case 'description':
+                info.description = section.value;
+                break;
+            case 'timestamp':
+                timestamp = section.value;
+                info.created = new Date(section.value * 1000).toISOString();
+                break;
+            case 'expiry':
+                info.expiry = `${section.value} seconds`;
+                break;
+            case 'payment_hash':
+                info.payment_hash = section.value;
+                break;
+            case 'coin_network':
+                info.network = section.value?.bech32;
+                break;
+            }
+        }
+
+        if (timestamp !== undefined && decoded.expiry !== undefined) {
+            info.expires = new Date((timestamp + decoded.expiry) * 1000).toISOString();
+        }
+
+        return info;
+    }
+
+    async publishLightning(name?: string): Promise<boolean> {
+        const drawbridge = this.requireDrawbridge();
+        const config = await this.getLightningConfig(name);
+        const id = await this.fetchIdInfo(name);
+        const did = id.did;
+
+        // Register invoiceKey on Drawbridge using DID suffix as key
+        const didSuffix = did.split(':').pop()!;
+        const result = await drawbridge.publishLightning(didSuffix, config.invoiceKey);
+
+        // Add service endpoint to DID document
+        const doc = await this.resolveDID(did);
+        const services = doc.didDocument?.service || [];
+        const serviceId = `${did}#lightning`;
+
+        // Remove existing lightning service if present
+        const filtered = services.filter(s => s.id !== serviceId);
+
+        const publicHost = result.publicHost || drawbridge.url;
+        filtered.push({
+            id: serviceId,
+            type: 'Lightning',
+            serviceEndpoint: `${publicHost}/invoice/${didSuffix}`,
+        });
+
+        doc.didDocument!.service = filtered;
+        await this.updateDID(did, doc);
+
+        return true;
+    }
+
+    async unpublishLightning(name?: string): Promise<boolean> {
+        const drawbridge = this.requireDrawbridge();
+        const id = await this.fetchIdInfo(name);
+        const did = id.did;
+
+        // Unregister from Drawbridge using DID suffix as key
+        const didSuffix = did.split(':').pop()!;
+        await drawbridge.unpublishLightning(didSuffix);
+
+        // Remove service endpoint from DID document
+        const doc = await this.resolveDID(did);
+        const services = doc.didDocument?.service || [];
+        const serviceId = `${did}#lightning`;
+        const filtered = services.filter(s => s.id !== serviceId);
+
+        if (filtered.length > 0) {
+            doc.didDocument!.service = filtered;
+        } else {
+            delete doc.didDocument!.service;
+        }
+
+        await this.updateDID(did, doc);
+
+        return true;
+    }
+
+    async zapLightning(id: string, amount: number, memo?: string, name?: string): Promise<LightningPayment> {
+        const isLud16 = id.includes('@') && !id.startsWith('did:');
+        let recipient: string;
+
+        if (isLud16) {
+            recipient = id;
+        } else {
+            const did = await this.lookupDID(id);
+            if (!did) {
+                throw new InvalidParameterError('did');
+            }
+            recipient = did;
+        }
+
+        if (!amount || amount <= 0) {
+            throw new InvalidParameterError('amount');
+        }
+
+        const drawbridge = this.requireDrawbridge();
+        const config = await this.getLightningConfig(name);
+        return drawbridge.zapLightning(config.adminKey, recipient, amount, memo);
+    }
+
+    async getLightningPayments(name?: string): Promise<LightningPaymentRecord[]> {
+        const drawbridge = this.requireDrawbridge();
+        const config = await this.getLightningConfig(name);
+        return drawbridge.getLightningPayments(config.adminKey);
+    }
+
+    async testAgent(id: string): Promise<boolean> {
+        const doc = await this.resolveDID(id);
+        return doc.didDocumentRegistration?.type === 'agent';
+    }
+
+    async bindCredential(
+        subjectId: string,
+        options: {
+            schema?: string;
+            validFrom?: string;
+            validUntil?: string;
+            claims?: Record<string, unknown>;
+        } = {}
+    ): Promise<VerifiableCredential> {
+        let { schema, validFrom, validUntil, claims } = options;
+
+        if (!validFrom) {
+            validFrom = new Date().toISOString();
+        }
+
+        const id = await this.fetchIdInfo();
+
+        let subjectURI: string;
+        try {
+            subjectURI = await this.lookupDID(subjectId);
+        } catch {
+            subjectURI = subjectId;
+        }
+
+        const vc: VerifiableCredential = {
+            "@context": [
+                "https://www.w3.org/ns/credentials/v2",
+                "https://www.w3.org/ns/credentials/examples/v2"
+            ],
+            type: ["VerifiableCredential"],
+            issuer: id.did,
+            validFrom,
+            validUntil,
+            credentialSubject: {
+                id: subjectURI,
+            },
+        };
+
+        // If schema provided, add credentialSchema and generate claims from schema
+        if (schema) {
+            const schemaDID = await this.lookupDID(schema);
+            const schemaDoc = await this.getSchema(schemaDID) as { $credentialContext?: string[]; $credentialType?: string[]; properties?: Record<string, unknown> } | null;
+
+            if (!claims && schemaDoc) {
+                claims = this.generateSchema(schemaDoc);
+            }
+
+            // If schema has $credentialContext, use it for the credential context
+            if (schemaDoc?.$credentialContext?.length) {
+                vc["@context"] = schemaDoc.$credentialContext;
+            }
+
+            // If schema has $credentialType, use it for the credential type
+            if (schemaDoc?.$credentialType?.length) {
+                vc.type = schemaDoc.$credentialType;
+            }
+
+            vc.credentialSchema = {
+                id: schemaDID,
+                type: "JsonSchema",
+            };
+        }
+
+        if (claims && Object.keys(claims).length) {
+            vc.credentialSubject = {
+                id: subjectURI,
+                ...claims,
+            };
+        }
+
+        return vc;
+    }
+
+    async issueCredential(
+        credential: Partial<VerifiableCredential>,
+        options: IssueCredentialsOptions = {}
+    ): Promise<string> {
+        const id = await this.fetchIdInfo();
+
+        if (options.schema && options.subject) {
+            credential = await this.bindCredential(options.subject, { schema: options.schema, claims: options.claims, ...options });
+        }
+
+        if (credential.issuer !== id.did) {
+            throw new InvalidParameterError('credential.issuer');
+        }
+
+        const signed = await this.addProof(credential);
+        const subjectId = credential.credentialSubject!.id;
+
+        if (this.isManagedDID(subjectId)) {
+            return this.encryptJSON(signed, subjectId, { ...options, includeHash: true });
+        }
+
+        return this.encryptJSON(signed, id.did, { ...options, includeHash: true, encryptForSender: false });
+    }
+
+    async sendCredential(
+        did: string,
+        options: CreateAssetOptions = {}
+    ): Promise<string | null> {
+        const vc = await this.getCredential(did);
+
+        if (!vc) {
+            return null;
+        }
+
+        const subjectId = vc.credentialSubject!.id;
+
+        if (!this.isManagedDID(subjectId)) {
+            return null;
+        }
+
+        const registry = this.ephemeralRegistry;
+        const validUntil = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(); // Default to 7 days
+
+        const message: NoticeMessage = {
+            to: [subjectId],
+            dids: [did],
+        };
+
+        return this.createNotice(message, { registry, validUntil, ...options });
+    }
+
+    private isManagedDID(value: string): boolean {
+        return value.startsWith('did:cid:');
+    }
+
+    private isVerifiableCredential(obj: unknown): obj is VerifiableCredential {
+        if (typeof obj !== 'object' || !obj) {
+            return false;
+        }
+
+        const vc = obj as Partial<VerifiableCredential>;
+
+        return !(!Array.isArray(vc["@context"]) || !Array.isArray(vc.type) || !vc.issuer || !vc.credentialSubject);
+    }
+
+    async updateCredential(
+        did: string,
+        credential: VerifiableCredential
+    ): Promise<boolean> {
+        did = await this.lookupDID(did);
+        const originalVC = await this.decryptJSON(did);
+
+        if (!this.isVerifiableCredential(originalVC)) {
+            throw new InvalidParameterError("did is not a credential");
+        }
+
+        if (!credential ||
+            !credential.credentialSubject ||
+            !credential.credentialSubject.id) {
+            throw new InvalidParameterError('credential');
+        }
+
+        delete credential.proof;
+        const signed = await this.addProof(credential);
+        const msg = JSON.stringify(signed);
+
+        const senderKeypair = await this.fetchKeyPair();
+        if (!senderKeypair) {
+            throw new KeymasterError('No valid sender keypair');
+        }
+
+        const holder = credential.credentialSubject.id;
+        const msgHash = this.cipher.hashMessage(msg);
+        let encrypted: EncryptedMessage;
+
+        if (this.isManagedDID(holder)) {
+            const holderDoc = await this.resolveDID(holder, { confirm: true });
+            const receivePublicJwk = this.getPublicKeyJwk(holderDoc);
+            encrypted = {
+                cipher_hash: msgHash,
+                cipher_sender: this.cipher.encryptMessage(senderKeypair.publicJwk, msg),
+                cipher_receiver: this.cipher.encryptMessage(receivePublicJwk, msg),
+            };
+        } else {
+            encrypted = {
+                cipher_hash: msgHash,
+                cipher_sender: null,
+                cipher_receiver: this.cipher.encryptMessage(senderKeypair.publicJwk, msg),
+            };
+        }
+
+        return this.updateDID(did, { didDocumentData: { encrypted } });
+    }
+
+    async revokeCredential(credential: string): Promise<boolean> {
+        const did = await this.lookupDID(credential);
+        return this.revokeDID(did);
+    }
+
+    async listIssued(issuer?: string): Promise<string[]> {
+        const id = await this.fetchIdInfo(issuer);
+        const issued = [];
+
+        if (id.owned) {
+            for (const did of id.owned) {
+                try {
+                    const credential = await this.decryptJSON(did);
+
+                    if (this.isVerifiableCredential(credential) &&
+                        credential.issuer === id.did) {
+                        issued.push(did);
+                    }
+                }
+                catch (error) { }
+            }
+        }
+
+        return issued;
+    }
+
+    async acceptCredential(did: string): Promise<boolean> {
+        try {
+            const id = await this.fetchIdInfo();
+            const credential = await this.lookupDID(did);
+            const vc = await this.decryptJSON(credential);
+
+            if (this.isVerifiableCredential(vc) &&
+                vc.credentialSubject?.id !== id.did) {
+                return false;
+            }
+
+            return this.addToHeld(credential);
+        }
+        catch (error) {
+            return false;
+        }
+    }
+
+    async getCredential(id: string): Promise<VerifiableCredential | null> {
+        const did = await this.lookupDID(id);
+
+        const vc = await this.decryptJSON(did);
+
+        if (!this.isVerifiableCredential(vc)) {
+            return null;
+        }
+
+        return vc;
+    }
+
+    async removeCredential(id: string): Promise<boolean> {
+        const did = await this.lookupDID(id);
+        return this.removeFromHeld(did);
+    }
+
+    async listCredentials(id?: string): Promise<string[]> {
+        const idInfo = await this.fetchIdInfo(id);
+        return idInfo.held || [];
+    }
+
+    async publishCredential(
+        did: string,
+        options: { reveal?: boolean } = {}
+    ): Promise<VerifiableCredential> {
+        const { reveal = false } = options;
+
+        const id = await this.fetchIdInfo();
+        const credential = await this.lookupDID(did);
+        const vc = await this.decryptJSON(credential);
+        if (!this.isVerifiableCredential(vc)) {
+            throw new InvalidParameterError("did is not a credential");
+        }
+
+        if (vc.credentialSubject?.id !== id.did) {
+            throw new InvalidParameterError('only subject can publish a credential');
+        }
+
+        const doc = await this.resolveDID(id.did);
+
+        if (!doc.didDocumentData) {
+            doc.didDocumentData = {};
+        }
+
+        const data = doc.didDocumentData as { manifest?: Record<string, unknown> };
+
+        if (!data.manifest) {
+            data.manifest = {};
+        }
+
+        if (!reveal) {
+            // Remove the claim values, keep only the subject id
+            vc.credentialSubject = { id: vc.credentialSubject!.id };
+        }
+
+        data.manifest[credential] = vc;
+
+        const ok = await this.updateDID(id.did, { didDocumentData: doc.didDocumentData });
+        if (ok) {
+            return vc;
+        }
+
+        throw new KeymasterError('update DID failed');
+    }
+
+    async unpublishCredential(did: string): Promise<string> {
+        const id = await this.fetchIdInfo();
+        const doc = await this.resolveDID(id.did);
+        const credential = await this.lookupDID(did);
+        const data = doc.didDocumentData as { manifest?: Record<string, unknown> };
+
+        if (credential && data.manifest && credential in data.manifest) {
+            delete data.manifest[credential];
+            await this.updateDID(id.did, { didDocumentData: doc.didDocumentData });
+
+            return `OK credential ${did} removed from manifest`;
+        }
+
+        throw new InvalidParameterError('did');
+    }
+
+    async createChallenge(
+        challenge: Challenge = {},
+        options: CreateAssetOptions = {}
+    ): Promise<string> {
+
+        if (!challenge || typeof challenge !== 'object' || Array.isArray(challenge)) {
+            throw new InvalidParameterError('challenge');
+        }
+
+        if (challenge.credentials && !Array.isArray(challenge.credentials)) {
+            throw new InvalidParameterError('challenge.credentials');
+
+            // TBD validate each credential spec
+        }
+
+        if (!options.registry) {
+            options.registry = this.ephemeralRegistry;
+        }
+
+        if (!options.validUntil) {
+            const expires = new Date();
+            expires.setHours(expires.getHours() + 1); // Add 1 hour
+            options.validUntil = expires.toISOString();
+        }
+
+        return this.createAsset({ challenge }, options);
+    }
+
+    private async findMatchingCredential(
+        credential: {
+            schema: string;
+            issuers?: string[]
+        }
+    ): Promise<string | undefined> {
+        const id = await this.fetchIdInfo();
+
+        if (!id.held) {
+            return;
+        }
+
+        for (let did of id.held) {
+            try {
+                const doc = await this.decryptJSON(did);
+
+                if (!this.isVerifiableCredential(doc)) {
+                    continue;
+                }
+
+                if (doc.credentialSubject?.id !== id.did) {
+                    // This VC is issued by the ID, not held
+                    continue;
+                }
+
+                if (credential.issuers && !credential.issuers.includes(doc.issuer)) {
+                    // Attestor not trusted by Verifier
+                    continue;
+                }
+
+                if (doc.credentialSchema?.id !== credential.schema) {
+                    // Wrong schema
+                    continue;
+                }
+
+                // TBD test for VC expiry too
+                return did;
+            }
+            catch (error) {
+                // Not encrypted, so can't be a VC
+            }
+        }
+    }
+
+    async createResponse(
+        challengeDID: string,
+        options: CreateResponseOptions = {}
+    ): Promise<string> {
+        let { retries = 0, delay = 1000 } = options;
+
+        if (!options.registry) {
+            options.registry = this.ephemeralRegistry;
+        }
+
+        if (!options.validUntil) {
+            const expires = new Date();
+            expires.setHours(expires.getHours() + 1); // Add 1 hour
+            options.validUntil = expires.toISOString();
+        }
+
+        let doc;
+
+        while (retries >= 0) {
+            try {
+                doc = await this.resolveDID(challengeDID);
+                break;
+            } catch (error) {
+                if (retries === 0) throw error; // If no retries left, throw the error
+                retries--; // Decrease the retry count
+                await new Promise(resolve => setTimeout(resolve, delay)); // Wait for delay milleseconds
+            }
+        }
+        if (!doc!) {
+            throw new InvalidParameterError('challengeDID does not resolve');
+        }
+
+        const result = await this.resolveAsset(challengeDID);
+        if (!result) {
+            throw new InvalidParameterError('challengeDID');
+        }
+
+        const challenge = (result as { challenge?: Challenge }).challenge;
+        if (!challenge) {
+            throw new InvalidParameterError('challengeDID');
+        }
+
+        const requestor = doc.didDocument?.controller;
+        if (!requestor) {
+            throw new InvalidParameterError('requestor undefined');
+        }
+
+        // TBD check challenge isValid for expired?
+
+        const matches = [];
+
+        if (challenge.credentials) {
+            for (let credential of challenge.credentials) {
+                const vc = await this.findMatchingCredential(credential);
+
+                if (vc) {
+                    matches.push(vc);
+                }
+            }
+        }
+
+        const pairs = [];
+
+        for (let vcDid of matches) {
+            const plaintext = await this.decryptMessage(vcDid);
+            const vpDid = await this.encryptMessage(plaintext, requestor, { ...options, includeHash: true });
+            pairs.push({ vc: vcDid, vp: vpDid });
+        }
+
+        const requested = challenge.credentials?.length ?? 0;
+        const fulfilled = matches.length;
+        const match = (requested === fulfilled);
+
+        const response = {
+            challenge: challengeDID,
+            credentials: pairs,
+            requested: requested,
+            fulfilled: fulfilled,
+            match: match
+        };
+
+        return await this.encryptJSON({ response }, requestor!, options);
+    }
+
+    async verifyResponse(
+        responseDID: string,
+        options: { retries?: number; delay?: number } = {}
+    ): Promise<ChallengeResponse> {
+        let { retries = 0, delay = 1000 } = options;
+
+        let responseDoc;
+
+        while (retries >= 0) {
+            try {
+                responseDoc = await this.resolveDID(responseDID);
+                break;
+            } catch (error) {
+                if (retries === 0) throw error; // If no retries left, throw the error
+                retries--; // Decrease the retry count
+                await new Promise(resolve => setTimeout(resolve, delay)); // Wait for delay milliseconds
+            }
+        }
+        if (!responseDoc!) {
+            throw new InvalidParameterError('responseDID does not resolve');
+        }
+
+        const wrapper = await this.decryptJSON(responseDID);
+        if (typeof wrapper !== 'object' || !wrapper || !('response' in wrapper)) {
+            throw new InvalidParameterError('responseDID not a valid challenge response');
+        }
+        const { response } = wrapper as { response: ChallengeResponse };
+
+        const result = await this.resolveAsset(response.challenge);
+        if (!result) {
+            throw new InvalidParameterError('challenge not found');
+        }
+
+        const challenge = (result as { challenge?: Challenge }).challenge;
+        if (!challenge) {
+            throw new InvalidParameterError('challengeDID');
+        }
+
+        const vps: unknown[] = [];
+
+        for (let credential of response.credentials) {
+            const vcData = await this.resolveAsset(credential.vc);
+            const vpData = await this.resolveAsset(credential.vp);
+
+            const castVCData = vcData as { encrypted?: EncryptedMessage };
+            const castVPData = vpData as { encrypted?: EncryptedMessage };
+
+            if (!vcData || !vpData || !castVCData.encrypted || !castVPData.encrypted) {
+                // VC revoked
+                continue;
+            }
+
+            const vcHash = castVCData.encrypted;
+            const vpHash = castVPData.encrypted;
+
+            if (vcHash.cipher_hash !== vpHash.cipher_hash) {
+                // can't verify that the contents of VP match the VC
+                continue;
+            }
+
+            const vp = await this.decryptJSON(credential.vp) as VerifiableCredential;
+            const isValid = await this.verifyProof(vp);
+
+            if (!isValid) {
+                continue;
+            }
+
+            if (!vp.type || !Array.isArray(vp.type)) {
+                continue;
+            }
+
+            // Check VP against VCs specified in challenge
+            if (vp.credentialSchema?.id) {
+                const schema = vp.credentialSchema.id;
+                const credential = challenge.credentials?.find(item => item.schema === schema);
+
+                if (!credential) {
+                    continue;
+                }
+
+                // Check if issuer of VP is in the trusted issuer list
+                if (credential.issuers && credential.issuers.length > 0 && !credential.issuers.includes(vp.issuer)) {
+                    continue;
+                }
+            }
+
+            vps.push(vp);
+        }
+
+        response.vps = vps;
+        response.match = vps.length === (challenge.credentials?.length ?? 0);
+        response.responder = responseDoc.didDocument?.controller;
+
+        return response;
+    }
+
+    async createGroup(
+        name: string,
+        options: CreateAssetOptions = {}
+    ): Promise<string> {
+        const group: GroupData = {
+            version: 2,
+            members: [],
+        };
+
+        return this.createAsset({ name, group }, options);
+    }
+
+    async getGroup(id: string): Promise<Group | null> {
+        const asset = await this.resolveAsset(id) as any;
+        if (!asset) {
+            return null;
+        }
+
+        // V2: { name, group: { version: 2, members } }
+        if (asset.group?.version === 2) {
+            return { name: asset.name, members: asset.group.members };
+        }
+
+        // V1: { group: { name, members } }
+        if (asset.group?.name && Array.isArray(asset.group?.members)) {
+            const group: Group = asset.group;
+            await this.mergeData(id, { name: group.name, group: { version: 2, members: group.members } });
+            return group;
+        }
+
+        return null;
+    }
+
+    async addGroupMember(
+        groupId: string,
+        memberId: string
+    ): Promise<boolean> {
+        const groupDID = await this.lookupDID(groupId);
+        const memberDID = await this.lookupDID(memberId);
+
+        // Can't add a group to itself
+        if (memberDID === groupDID) {
+            throw new InvalidParameterError("can't add a group to itself");
+        }
+
+        try {
+            // test for valid member DID
+            await this.resolveDID(memberDID);
+        }
+        catch {
+            throw new InvalidParameterError('memberId');
+        }
+
+        const group = await this.getGroup(groupId);
+
+        if (!group?.members) {
+            throw new InvalidParameterError('groupId');
+        }
+
+        // If already a member, return immediately
+        if (group.members.includes(memberDID)) {
+            return true;
+        }
+
+        // Can't add a mutual membership relation
+        const isMember = await this.testGroup(memberId, groupId);
+
+        if (isMember) {
+            throw new InvalidParameterError("can't create mutual membership");
+        }
+
+        const members = new Set(group.members);
+        members.add(memberDID);
+        const updatedMembers = Array.from(members);
+
+        return this.mergeData(groupDID, { group: { version: 2, members: updatedMembers } });
+    }
+
+    async removeGroupMember(
+        groupId: string,
+        memberId: string
+    ): Promise<boolean> {
+        const groupDID = await this.lookupDID(groupId);
+        const memberDID = await this.lookupDID(memberId);
+        const group = await this.getGroup(groupDID);
+
+        if (!group?.members) {
+            throw new InvalidParameterError('groupId');
+        }
+
+        try {
+            // test for valid member DID
+            await this.resolveDID(memberDID);
+        }
+        catch {
+            throw new InvalidParameterError('memberId');
+        }
+
+        // If not already a member, return immediately
+        if (!group.members.includes(memberDID)) {
+            return true;
+        }
+
+        const members = new Set(group.members);
+        members.delete(memberDID);
+        const updatedMembers = Array.from(members);
+
+        return this.mergeData(groupDID, { group: { version: 2, members: updatedMembers } });
+    }
+
+    async testGroup(
+        groupId: string,
+        memberId?: string
+    ): Promise<boolean> {
+        try {
+            const group = await this.getGroup(groupId);
+
+            if (!group) {
+                return false;
+            }
+
+            if (!memberId) {
+                return true;
+            }
+
+            const didMember = await this.lookupDID(memberId);
+            let isMember = group.members.includes(didMember);
+
+            if (!isMember) {
+                for (const did of group.members) {
+                    isMember = await this.testGroup(did, didMember);
+
+                    if (isMember) {
+                        break;
+                    }
+                }
+            }
+
+            return isMember;
+        }
+        catch (error) {
+            return false;
+        }
+    }
+
+    async listGroups(owner?: string): Promise<string[]> {
+        const assets = await this.listAssets(owner);
+        const groups = [];
+
+        for (const did of assets) {
+            const isGroup = await this.testGroup(did);
+
+            if (isGroup) {
+                groups.push(did);
+            }
+        }
+
+        return groups;
+    }
+
+    private validateSchema(schema: unknown): boolean {
+        try {
+            // Attempt to instantiate the schema
+            this.generateSchema(schema);
+            return true;
+        }
+        catch (error) {
+            return false;
+        }
+    }
+
+    private generateSchema(schema: unknown): Record<string, unknown> {
+        if (
+            typeof schema !== 'object' ||
+            !schema ||
+            !('$schema' in schema) ||
+            !('properties' in schema)
+        ) {
+            throw new InvalidParameterError('schema');
+        }
+
+        const template: Record<string, unknown> = {};
+
+        const props = (schema as { properties: Record<string, unknown> }).properties;
+        for (const property of Object.keys(props)) {
+            template[property] = "TBD";
+        }
+
+        return template;
+    }
+
+    async createSchema(
+        schema?: unknown,
+        options: CreateAssetOptions = {}
+    ): Promise<string> {
+        if (!schema) {
+            schema = DefaultSchema;
+        }
+
+        if (!this.validateSchema(schema)) {
+            throw new InvalidParameterError('schema');
+        }
+
+        return this.createAsset({ schema }, options);
+    }
+
+    async getSchema(id: string): Promise<unknown | null> {
+        const asset = await this.resolveAsset(id);
+        if (!asset) {
+            return null;
+        }
+
+        // TEMP during did:cid, return old version schemas
+        const castOldAsset = asset as { properties?: unknown };
+        if (castOldAsset.properties) {
+            return asset;
+        }
+
+        const castAsset = asset as { schema?: unknown };
+        if (!castAsset.schema) {
+            return null;
+        }
+
+        return castAsset.schema;
+    }
+
+    async setSchema(
+        id: string,
+        schema: unknown
+    ): Promise<boolean> {
+        if (!this.validateSchema(schema)) {
+            throw new InvalidParameterError('schema');
+        }
+
+        return this.mergeData(id, { schema });
+    }
+
+    // TBD add optional 2nd parameter that will validate JSON against the schema
+    async testSchema(id: string): Promise<boolean> {
+        try {
+            const schema = await this.getSchema(id);
+
+            // TBD Need a better way because any random object with keys can be a valid schema
+            if (!schema || Object.keys(schema).length === 0) {
+                return false;
+            }
+
+            return this.validateSchema(schema);
+        }
+        catch (error) {
+            return false;
+        }
+    }
+
+    async listSchemas(owner?: string): Promise<string[]> {
+        const assets = await this.listAssets(owner);
+        const schemas = [];
+
+        for (const did of assets) {
+            const isSchema = await this.testSchema(did);
+
+            if (isSchema) {
+                schemas.push(did);
+            }
+        }
+
+        return schemas;
+    }
+
+    async createTemplate(schemaId: string): Promise<Record<string, unknown>> {
+        const isSchema = await this.testSchema(schemaId);
+
+        if (!isSchema) {
+            throw new InvalidParameterError('schemaId');
+        }
+
+        const schemaDID = await this.lookupDID(schemaId);
+        const schema = await this.getSchema(schemaDID);
+        const template = this.generateSchema(schema);
+
+        template['$schema'] = schemaDID;
+
+        return template;
+    }
+
+    async pollTemplate(): Promise<PollConfig> {
+        const now = new Date();
+        const nextWeek = new Date();
+        nextWeek.setDate(now.getDate() + 7);
+
+        return {
+            version: 2,
+            name: 'poll-name',
+            description: 'What is this poll about?',
+            options: ['yes', 'no', 'abstain'],
+            deadline: nextWeek.toISOString(),
+        };
+    }
+
+    async createPoll(
+        config: PollConfig,
+        options: VaultOptions = {}
+    ): Promise<string> {
+        if (config.version !== 2) {
+            throw new InvalidParameterError('poll.version');
+        }
+
+        if (!config.name) {
+            throw new InvalidParameterError('poll.name');
+        }
+
+        if (!config.description) {
+            throw new InvalidParameterError('poll.description');
+        }
+
+        if (!config.options || !Array.isArray(config.options) || config.options.length < 2 || config.options.length > 10) {
+            throw new InvalidParameterError('poll.options');
+        }
+
+        if (!config.deadline) {
+            throw new InvalidParameterError('poll.deadline');
+        }
+
+        const deadline = new Date(config.deadline);
+
+        if (isNaN(deadline.getTime())) {
+            throw new InvalidParameterError('poll.deadline');
+        }
+
+        if (deadline < new Date()) {
+            throw new InvalidParameterError('poll.deadline');
+        }
+
+        const vaultDid = await this.createVault(options);
+        const buffer = Buffer.from(JSON.stringify(config), 'utf-8');
+        await this.addVaultItem(vaultDid, PollItems.POLL, buffer);
+
+        return vaultDid;
+    }
+
+    async getPoll(id: string): Promise<PollConfig | null> {
+        const isVault = await this.testVault(id);
+        if (!isVault) {
+            return null;
+        }
+
+        try {
+            const buffer = await this.getVaultItem(id, PollItems.POLL);
+            if (!buffer) {
+                return null;
+            }
+
+            const config = JSON.parse(buffer.toString('utf-8'));
+            return config as PollConfig;
+        }
+        catch {
+            return null;
+        }
+    }
+
+    async testPoll(id: string): Promise<boolean> {
+        try {
+            const config = await this.getPoll(id);
+            return config !== null;
+        }
+        catch {
+            return false;
+        }
+    }
+
+    async listPolls(owner?: string): Promise<string[]> {
+        const assets = await this.listAssets(owner);
+        const polls: string[] = [];
+
+        for (const did of assets) {
+            const isPoll = await this.testPoll(did);
+
+            if (isPoll) {
+                polls.push(did);
+            }
+        }
+
+        return polls;
+    }
+
+    async addPollVoter(pollId: string, memberId: string): Promise<boolean> {
+        const config = await this.getPoll(pollId);
+        if (!config) {
+            throw new InvalidParameterError('pollId');
+        }
+
+        return this.addVaultMember(pollId, memberId);
+    }
+
+    async removePollVoter(pollId: string, memberId: string): Promise<boolean> {
+        const config = await this.getPoll(pollId);
+        if (!config) {
+            throw new InvalidParameterError('pollId');
+        }
+
+        return this.removeVaultMember(pollId, memberId);
+    }
+
+    async listPollVoters(pollId: string): Promise<Record<string, any>> {
+        const config = await this.getPoll(pollId);
+        if (!config) {
+            throw new InvalidParameterError('pollId');
+        }
+
+        return this.listVaultMembers(pollId);
+    }
+
+    async viewPoll(pollId: string): Promise<ViewPollResult> {
+        const id = await this.fetchIdInfo();
+        const config = await this.getPoll(pollId);
+
+        if (!config) {
+            throw new InvalidParameterError('pollId');
+        }
+
+        const doc = await this.resolveDID(pollId);
+        const isOwner = (doc.didDocument?.controller === id.did);
+        const voteExpired = Date.now() > new Date(config.deadline).getTime();
+
+        let isEligible = false;
+        let hasVoted = false;
+        const ballots: string[] = [];
+
+        try {
+            const vault = await this.getVault(pollId);
+            const members = await this.listVaultMembers(pollId);
+            isEligible = isOwner || !!members[id.did];
+
+            const items = await this.listVaultItems(pollId);
+            for (const itemName of Object.keys(items)) {
+                if (itemName !== PollItems.POLL && itemName !== PollItems.RESULTS) {
+                    ballots.push(itemName);
+                }
+            }
+
+            const myBallotKey = this.generateBallotKey(vault, id.did);
+            hasVoted = ballots.includes(myBallotKey);
+        }
+        catch {
+            isEligible = false;
+        }
+
+        const view: ViewPollResult = {
+            description: config.description,
+            options: config.options,
+            deadline: config.deadline,
+            isOwner,
+            isEligible,
+            voteExpired,
+            hasVoted,
+            ballots,
+        };
+
+        if (isOwner) {
+            view.results = await this.computePollResults(pollId, config);
+        }
+        else {
+            try {
+                const resultsBuffer = await this.getVaultItem(pollId, PollItems.RESULTS);
+                if (resultsBuffer) {
+                    view.results = JSON.parse(resultsBuffer.toString('utf-8'));
+                }
+            }
+            catch { }
+        }
+
+        return view;
+    }
+
+    private async computePollResults(pollId: string, config: PollConfig): Promise<PollResults> {
+        const vault = await this.getVault(pollId);
+        const members = await this.listVaultMembers(pollId);
+        const items = await this.listVaultItems(pollId);
+
+        const results: PollResults = {
+            tally: [],
+            ballots: [],
+        };
+
+        results.tally.push({ vote: 0, option: 'spoil', count: 0 });
+        for (let i = 0; i < config.options.length; i++) {
+            results.tally.push({ vote: i + 1, option: config.options[i], count: 0 });
+        }
+
+        // Build ballotKey → memberDID mapping
+        const keyToMember: Record<string, string> = {};
+        for (const memberDID of Object.keys(members)) {
+            const ballotKey = this.generateBallotKey(vault, memberDID);
+            keyToMember[ballotKey] = memberDID;
+        }
+
+        // Include owner in mapping
+        const id = await this.fetchIdInfo();
+        const ownerKey = this.generateBallotKey(vault, id.did);
+        keyToMember[ownerKey] = id.did;
+
+        let voted = 0;
+
+        for (const [itemName, itemMeta] of Object.entries(items)) {
+            if (itemName === PollItems.POLL || itemName === PollItems.RESULTS) {
+                continue;
+            }
+
+            const ballotBuffer = await this.getVaultItem(pollId, itemName);
+            if (!ballotBuffer) {
+                continue;
+            }
+
+            const ballotDid = ballotBuffer.toString('utf-8');
+            const decrypted = await this.decryptJSON(ballotDid) as { vote: number };
+            const vote = decrypted.vote;
+            const voterDID = keyToMember[itemName] || itemName;
+
+            if (results.ballots) {
+                results.ballots.push({
+                    voter: voterDID,
+                    vote,
+                    option: vote === 0 ? 'spoil' : config.options[vote - 1],
+                    received: (itemMeta as any).added || '',
+                });
+            }
+
+            voted += 1;
+            if (vote >= 0 && vote < results.tally.length) {
+                results.tally[vote].count += 1;
+            }
+        }
+
+        const total = Object.keys(members).length + 1; // +1 for owner
+        const voteExpired = Date.now() > new Date(config.deadline).getTime();
+
+        results.votes = {
+            eligible: total,
+            received: voted,
+            pending: total - voted,
+        };
+        results.final = voteExpired || (voted === total);
+
+        return results;
+    }
+
+    async votePoll(
+        pollId: string,
+        vote: number,
+        options: { registry?: string; validUntil?: string } = {}
+    ): Promise<string> {
+        const id = await this.fetchIdInfo();
+        const didPoll = await this.lookupDID(pollId);
+        const doc = await this.resolveDID(didPoll);
+        const config = await this.getPoll(pollId);
+
+        if (!config) {
+            throw new InvalidParameterError('pollId');
+        }
+
+        const owner = doc.didDocument?.controller;
+
+        if (!owner) {
+            throw new KeymasterError('owner missing from poll');
+        }
+
+        // Check vault membership
+        let isEligible = false;
+        if (id.did === owner) {
+            isEligible = true;
+        }
+        else {
+            try {
+                const vault = await this.getVault(didPoll);
+                await this.decryptVault(vault);
+                isEligible = true;
+            }
+            catch {
+                isEligible = false;
+            }
+        }
+
+        if (!isEligible) {
+            throw new InvalidParameterError('voter is not a poll member');
+        }
+
+        const expired = Date.now() > new Date(config.deadline).getTime();
+
+        if (expired) {
+            throw new InvalidParameterError('poll has expired');
+        }
+
+        const max = config.options.length;
+
+        if (!Number.isInteger(vote) || vote < 0 || vote > max) {
+            throw new InvalidParameterError('vote');
+        }
+
+        const ballot = {
+            poll: didPoll,
+            vote: vote,
+        };
+
+        // Encrypt for owner and sender (voter can view their own ballot)
+        return await this.encryptJSON(ballot, owner, options);
+    }
+
+    async sendPoll(pollId: string): Promise<string> {
+        const didPoll = await this.lookupDID(pollId);
+        const config = await this.getPoll(didPoll);
+
+        if (!config) {
+            throw new InvalidParameterError('pollId');
+        }
+
+        const members = await this.listVaultMembers(didPoll);
+        const voters = Object.keys(members);
+
+        if (voters.length === 0) {
+            throw new KeymasterError('No poll voters found');
+        }
+
+        const registry = this.ephemeralRegistry;
+        const validUntil = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+        const message: NoticeMessage = {
+            to: voters,
+            dids: [didPoll],
+        };
+
+        return this.createNotice(message, { registry, validUntil });
+    }
+
+    async sendBallot(ballotDid: string, pollId: string): Promise<string> {
+        const didPoll = await this.lookupDID(pollId);
+        const config = await this.getPoll(didPoll);
+
+        if (!config) {
+            throw new InvalidParameterError('pollId is not a valid poll');
+        }
+
+        const pollDoc = await this.resolveDID(didPoll);
+        const ownerDid = pollDoc.didDocument?.controller;
+
+        if (!ownerDid) {
+            throw new KeymasterError('poll owner not found');
+        }
+
+        const registry = this.ephemeralRegistry;
+        const validUntil = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+        const message: NoticeMessage = {
+            to: [ownerDid],
+            dids: [ballotDid],
+        };
+
+        return this.createNotice(message, { registry, validUntil });
+    }
+
+    async viewBallot(ballotDid: string): Promise<ViewBallotResult> {
+        const docBallot = await this.resolveDID(ballotDid);
+        const voter = docBallot.didDocument?.controller;
+
+        const result: ViewBallotResult = {
+            poll: '',
+            voter: voter || undefined,
+        };
+
+        try {
+            const data = await this.decryptJSON(ballotDid) as { poll: string; vote: number };
+            result.poll = data.poll;
+            result.vote = data.vote;
+
+            const config = await this.getPoll(data.poll);
+            if (config && data.vote > 0 && data.vote <= config.options.length) {
+                result.option = config.options[data.vote - 1];
+            }
+            else if (data.vote === 0) {
+                result.option = 'spoil';
+            }
+        }
+        catch {
+            // Caller cannot decrypt (not the owner) — return limited info
+        }
+
+        return result;
+    }
+
+    async updatePoll(ballot: string): Promise<boolean> {
+        const id = await this.fetchIdInfo();
+
+        const didBallot = await this.lookupDID(ballot);
+        const docBallot = await this.resolveDID(ballot);
+        const didVoter = docBallot.didDocument!.controller!;
+        let dataBallot: { poll: string; vote: number };
+
+        try {
+            dataBallot = await this.decryptJSON(didBallot) as { poll: string; vote: number };
+
+            if (!dataBallot.poll || dataBallot.vote === undefined) {
+                throw new InvalidParameterError('ballot');
+            }
+        }
+        catch {
+            throw new InvalidParameterError('ballot');
+        }
+
+        const didPoll = dataBallot.poll;
+        const docPoll = await this.resolveDID(didPoll);
+        const didOwner = docPoll.didDocument!.controller!;
+        const config = await this.getPoll(didPoll);
+
+        if (!config) {
+            throw new KeymasterError('Cannot find poll related to ballot');
+        }
+
+        if (id.did !== didOwner) {
+            throw new InvalidParameterError('only owner can update a poll');
+        }
+
+        // Check voter is a vault member
+        const vault = await this.getVault(didPoll);
+        const voterBallotKey = this.generateBallotKey(vault, didVoter);
+        const members = await this.listVaultMembers(didPoll);
+        const isMember = !!members[didVoter] || didVoter === id.did;
+
+        if (!isMember) {
+            throw new InvalidParameterError('voter is not a poll member');
+        }
+
+        const expired = Date.now() > new Date(config.deadline).getTime();
+
+        if (expired) {
+            throw new InvalidParameterError('poll has expired');
+        }
+
+        const max = config.options.length;
+        const vote = dataBallot.vote;
+
+        if (vote < 0 || vote > max) {
+            throw new InvalidParameterError('ballot.vote');
+        }
+
+        // Store ballot DID as vault item keyed by voter's ballot key
+        const buffer = Buffer.from(didBallot, 'utf-8');
+        await this.addVaultItem(didPoll, voterBallotKey, buffer);
+
+        return true;
+    }
+
+    async publishPoll(
+        pollId: string,
+        options: { reveal?: boolean } = {}
+    ): Promise<boolean> {
+        const { reveal = false } = options;
+
+        const id = await this.fetchIdInfo();
+        const doc = await this.resolveDID(pollId);
+        const owner = doc.didDocument?.controller;
+
+        if (id.did !== owner) {
+            throw new InvalidParameterError('only owner can publish a poll');
+        }
+
+        const config = await this.getPoll(pollId);
+
+        if (!config) {
+            throw new InvalidParameterError(pollId);
+        }
+
+        const results = await this.computePollResults(pollId, config);
+
+        if (!results.final) {
+            throw new InvalidParameterError('poll not final');
+        }
+
+        if (!reveal) {
+            delete results.ballots;
+        }
+
+        const buffer = Buffer.from(JSON.stringify(results), 'utf-8');
+        await this.addVaultItem(pollId, PollItems.RESULTS, buffer);
+
+        return true;
+    }
+
+    async unpublishPoll(pollId: string): Promise<boolean> {
+        const id = await this.fetchIdInfo();
+        const doc = await this.resolveDID(pollId);
+        const owner = doc.didDocument?.controller;
+
+        if (id.did !== owner) {
+            throw new InvalidParameterError(pollId);
+        }
+
+        const config = await this.getPoll(pollId);
+
+        if (!config) {
+            throw new InvalidParameterError(pollId);
+        }
+
+        return this.removeVaultItem(pollId, PollItems.RESULTS);
+    }
+
+    async createVault(options: VaultOptions = {}): Promise<string> {
+        const id = await this.fetchIdInfo();
+        const idKeypair = await this.fetchKeyPair();
+        // version defaults to 1. To make version undefined (unit testing), set options.version to 0
+        const version = typeof options.version === 'undefined'
+            ? 1
+            : (typeof options.version === 'number' && options.version === 1 ? options.version : undefined);
+        const salt = this.cipher.generateRandomSalt();
+        const vaultKeypair = this.cipher.generateRandomJwk();
+        const keys = {};
+        const config = this.cipher.encryptMessage(idKeypair!.publicJwk, JSON.stringify(options));
+        const publicJwk = options.secretMembers ? idKeypair!.publicJwk : vaultKeypair.publicJwk; // If secret, encrypt for the owner only
+        const members = this.cipher.encryptMessage(publicJwk, JSON.stringify({}));
+        const items = this.cipher.encryptMessage(vaultKeypair.publicJwk, JSON.stringify({}));
+        const sha256 = this.cipher.hashJSON({});
+        const vault = {
+            version,
+            publicJwk: vaultKeypair.publicJwk,
+            salt,
+            config,
+            members,
+            keys,
+            items,
+            sha256,
+        };
+
+        await this.addMemberKey(vault, id.did, vaultKeypair.privateJwk);
+        return this.createAsset({ vault }, options);
+    }
+
+    async getVault(vaultId: string, options?: ResolveDIDOptions): Promise<Vault> {
+        const asset = await this.resolveAsset(vaultId, options) as { vault?: Vault };
+
+        if (!asset.vault) {
+            throw new InvalidParameterError('vaultId');
+        }
+
+        return asset.vault;
+    }
+
+    async testVault(id: string, options?: ResolveDIDOptions): Promise<boolean> {
+        try {
+            const vault = await this.getVault(id, options);
+            return vault !== null;
+        }
+        catch (error) {
+            return false;
+        }
+    }
+
+    private generateBallotKey(vault: Vault, memberDID: string): string {
+        return this.generateSaltedId(vault, memberDID).slice(0, this.maxAliasLength);
+    }
+
+    private generateSaltedId(vault: Vault, memberDID: string): string {
+        if (!vault.version) {
+            return this.cipher.hashMessage(vault.salt + memberDID);
+        }
+
+        const suffix = memberDID.split(':').pop() as string;
+        return this.cipher.hashMessage(vault.salt + suffix);
+    }
+
+    private async decryptVault(vault: Vault) {
+        const wallet = await this.loadWallet();
+        const id = await this.fetchIdInfo();
+        const myMemberId = this.generateSaltedId(vault, id.did);
+        const myVaultKey = vault.keys[myMemberId];
+
+        if (!myVaultKey) {
+            throw new KeymasterError('No access to vault');
+        }
+
+        const privKeyJSON = await this.decryptWithDerivedKeys(wallet, id, vault.publicJwk, myVaultKey);
+        const privateJwk = JSON.parse(privKeyJSON) as EcdsaJwkPrivate;
+
+        let config: VaultOptions = {};
+        let isOwner = false;
+        try {
+            const configJSON = await this.decryptWithDerivedKeys(wallet, id, vault.publicJwk, vault.config);
+            config = JSON.parse(configJSON);
+            isOwner = true;
+        }
+        catch (error) {
+            // Can't decrypt config if not the owner
+        }
+
+        let members: Record<string, any> = {};
+
+        if (config.secretMembers) {
+            try {
+                const membersJSON = await this.decryptWithDerivedKeys(wallet, id, vault.publicJwk, vault.members);
+                members = JSON.parse(membersJSON);
+            }
+            catch (error) {
+            }
+        }
+        else {
+            try {
+                const membersJSON = this.cipher.decryptMessage(privateJwk, vault.members, vault.publicJwk);
+                members = JSON.parse(membersJSON);
+            }
+            catch (error) {
+            }
+        }
+
+        const itemsJSON = this.cipher.decryptMessage(privateJwk, vault.items, vault.publicJwk);
+        const items = JSON.parse(itemsJSON);
+
+        return {
+            isOwner,
+            privateJwk,
+            config,
+            members,
+            items,
+        };
+    }
+
+    private async checkVaultOwner(vaultId: string): Promise<string> {
+        const id = await this.fetchIdInfo();
+        const vaultDoc = await this.resolveDID(vaultId);
+        const controller = vaultDoc.didDocument?.controller;
+
+        if (controller !== id.did) {
+            throw new KeymasterError('Only vault owner can modify the vault');
+        }
+
+        return controller
+    }
+
+    private async addMemberKey(vault: Vault, memberDID: string, privateJwk: EcdsaJwkPrivate): Promise<void> {
+        const memberDoc = await this.resolveDID(memberDID, { confirm: true });
+        const memberPublicJwk = this.getPublicKeyJwk(memberDoc);
+        const memberKey = this.cipher.encryptMessage(memberPublicJwk, JSON.stringify(privateJwk));
+        const memberKeyId = this.generateSaltedId(vault, memberDID);
+        vault.keys[memberKeyId] = memberKey;
+    }
+
+    private async checkVaultVersion(vaultId: string, vault: Vault): Promise<void> {
+        if (vault.version === 1) {
+            return;
+        }
+
+        if (!vault.version) {
+            const id = await this.fetchIdInfo();
+            const { privateJwk, members } = await this.decryptVault(vault);
+
+            vault.version = 1;
+            vault.keys = {};
+
+            await this.addMemberKey(vault, id.did, privateJwk);
+
+            for (const memberDID of Object.keys(members)) {
+                await this.addMemberKey(vault, memberDID, privateJwk);
+            }
+
+            await this.mergeData(vaultId, { vault });
+            return;
+        }
+
+        throw new KeymasterError('Unsupported vault version');
+    }
+
+    getAgentDID(doc: DidCidDocument): string {
+        if (doc.didDocumentRegistration?.type !== 'agent') {
+            throw new KeymasterError('Document is not an agent');
+        }
+
+        const did = doc.didDocument?.id;
+
+        if (!did) {
+            throw new KeymasterError('Agent document does not have a DID');
+        }
+
+        return did;
+    }
+
+    async addVaultMember(vaultId: string, memberId: string): Promise<boolean> {
+        const owner = await this.checkVaultOwner(vaultId);
+
+        const idKeypair = await this.fetchKeyPair();
+        const vault = await this.getVault(vaultId);
+        const { privateJwk, config, members } = await this.decryptVault(vault);
+        const memberDoc = await this.resolveDID(memberId, { confirm: true });
+        const memberDID = this.getAgentDID(memberDoc);
+
+        // Don't allow adding the vault owner
+        if (owner === memberDID) {
+            return false;
+        }
+
+        members[memberDID] = { added: new Date().toISOString() };
+        const publicJwk = config.secretMembers ? idKeypair!.publicJwk : vault.publicJwk;
+        vault.members = this.cipher.encryptMessage(publicJwk, JSON.stringify(members));
+
+        await this.addMemberKey(vault, memberDID, privateJwk);
+        return this.mergeData(vaultId, { vault });
+    }
+
+    async removeVaultMember(vaultId: string, memberId: string): Promise<boolean> {
+        const owner = await this.checkVaultOwner(vaultId);
+
+        const idKeypair = await this.fetchKeyPair();
+        const vault = await this.getVault(vaultId);
+        const { config, members } = await this.decryptVault(vault);
+        const memberDoc = await this.resolveDID(memberId, { confirm: true });
+        const memberDID = this.getAgentDID(memberDoc);
+
+        // Don't allow removing the vault owner
+        if (owner === memberDID) {
+            return false;
+        }
+
+        delete members[memberDID];
+        const publicJwk = config.secretMembers ? idKeypair!.publicJwk : vault.publicJwk;
+        vault.members = this.cipher.encryptMessage(publicJwk, JSON.stringify(members));
+
+        const memberKeyId = this.generateSaltedId(vault, memberDID);
+        delete vault.keys[memberKeyId];
+
+        return this.mergeData(vaultId, { vault });
+    }
+
+    async listVaultMembers(vaultId: string): Promise<Record<string, any>> {
+        const vault = await this.getVault(vaultId);
+        const { members, isOwner } = await this.decryptVault(vault);
+
+        if (isOwner) {
+            await this.checkVaultVersion(vaultId, vault);
+        }
+
+        return members;
+    }
+
+    async addVaultItem(vaultId: string, name: string, buffer: Buffer): Promise<boolean> {
+        await this.checkVaultOwner(vaultId);
+
+        const vault = await this.getVault(vaultId);
+        const { items } = await this.decryptVault(vault);
+        const validName = this.validateAlias(name);
+        const encryptedData = this.cipher.encryptBytes(vault.publicJwk, buffer);
+        const cid = await this.gatekeeper.addText(encryptedData);
+        const sha256 = this.cipher.hashMessage(buffer);
+        const type = await this.getMimeType(buffer);
+        const data = encryptedData.length < this.maxDataLength ? encryptedData : undefined;
+
+        items[validName] = {
+            cid,
+            sha256,
+            bytes: buffer.length,
+            type,
+            added: new Date().toISOString(),
+            data,
+        };
+
+        vault.items = this.cipher.encryptMessage(vault.publicJwk, JSON.stringify(items));
+        vault.sha256 = this.cipher.hashJSON(items);
+
+        return this.mergeData(vaultId, { vault });
+    }
+
+    async removeVaultItem(vaultId: string, name: string): Promise<boolean> {
+        await this.checkVaultOwner(vaultId);
+
+        const vault = await this.getVault(vaultId);
+        const { items } = await this.decryptVault(vault);
+
+        delete items[name];
+
+        vault.items = this.cipher.encryptMessage(vault.publicJwk, JSON.stringify(items));
+        vault.sha256 = this.cipher.hashJSON(items);
+        return this.mergeData(vaultId, { vault });
+    }
+
+    async listVaultItems(vaultId: string, options?: ResolveDIDOptions): Promise<Record<string, any>> {
+        const vault = await this.getVault(vaultId, options);
+        const { items } = await this.decryptVault(vault);
+
+        return items;
+    }
+
+    async getVaultItem(vaultId: string, name: string, options?: ResolveDIDOptions): Promise<Buffer | null> {
+        const vault = await this.getVault(vaultId, options);
+        const { privateJwk, items } = await this.decryptVault(vault);
+
+        if (!items[name]) {
+            return null;
+        }
+
+        const encryptedData = items[name].data || await this.gatekeeper.getText(items[name].cid);
+
+        if (!encryptedData) {
+            throw new KeymasterError(`Failed to retrieve data for item '${name}' (CID: ${items[name].cid})`);
+        }
+
+        const bytes = this.cipher.decryptBytes(privateJwk, encryptedData, vault.publicJwk);
+        return Buffer.from(bytes);
+    }
+
+    async listDmail(): Promise<Record<string, DmailItem>> {
+        const wallet = await this.loadWallet();
+        const id = await this.fetchIdInfo(undefined, wallet);
+        const list = id.dmail || {};
+        const dmailList: Record<string, DmailItem> = {};
+        const nameList = await this.listAliases({ includeIDs: true });
+        const didToName: Record<string, string> = Object.entries(nameList).reduce((acc, [name, did]) => {
+            acc[did] = name;
+            return acc;
+        }, {} as Record<string, string>);
+
+        for (const did of Object.keys(list)) {
+            const message = await this.getDmailMessage(did);
+
+            if (!message) {
+                continue; // Skip if no dmail found for this DID
+            }
+
+            const tags = list[did].tags ?? [];
+            const docs = await this.resolveDID(did);
+            const controller = docs.didDocument?.controller ?? '';
+            const sender = didToName[controller] ?? controller;
+            const date = docs.didDocumentMetadata?.updated ?? '';
+            const to = message.to.map(did => didToName[did] ?? did);
+            const cc = message.cc.map(did => didToName[did] ?? did);
+            const attachments = await this.listDmailAttachments(did);
+
+            dmailList[did] = {
+                message,
+                to,
+                cc,
+                tags,
+                sender,
+                date,
+                attachments,
+                docs,
+            };
+        }
+
+        return dmailList;
+    }
+
+    verifyTagList(tags: string[]): string[] {
+        if (!Array.isArray(tags)) {
+            throw new InvalidParameterError('tags');
+        }
+
+        const tagSet = new Set<string>();
+
+        for (const tag of tags) {
+            try {
+                tagSet.add(this.validateAlias(tag));
+            }
+            catch (error) {
+                throw new InvalidParameterError(`Invalid tag: '${tag}'`);
+            }
+        }
+
+        return tagSet.size > 0 ? Array.from(tagSet) : [];
+    }
+
+    async fileDmail(
+        did: string,
+        tags: string[]
+    ): Promise<boolean> {
+        const verifiedTags = this.verifyTagList(tags);
+        await this.mutateWallet(async (wallet) => {
+            const id = await this.fetchIdInfo(undefined, wallet);
+            if (!id.dmail) {
+                id.dmail = {};
+            }
+            id.dmail[did] = { tags: verifiedTags };
+        });
+        return true;
+    }
+
+    async removeDmail(did: string): Promise<boolean> {
+        await this.mutateWallet(async (wallet) => {
+            const id = await this.fetchIdInfo(undefined, wallet);
+            if (!id.dmail || !id.dmail[did]) {
+                return;
+            }
+            delete id.dmail[did];
+        });
+        return true;
+    }
+
+    async verifyRecipientList(list: string[]): Promise<string[]> {
+        if (!Array.isArray(list)) {
+            throw new InvalidParameterError('list');
+        }
+
+        const nameList = await this.listAliases({ includeIDs: true });
+        let newList = [];
+
+        for (const id of list) {
+            if (typeof id !== 'string') {
+                throw new InvalidParameterError(`Invalid recipient type: ${typeof id}`);
+            }
+
+            if (id in nameList) {
+                const did = nameList[id];
+                const isAgent = await this.testAgent(did);
+
+                if (isAgent) {
+                    newList.push(did);
+                    continue;
+                }
+
+                throw new InvalidParameterError(`Invalid recipient: ${id}`);
+            }
+
+            if (isValidDID(id)) {
+                newList.push(id);
+                continue;
+            }
+
+            throw new InvalidParameterError(`Invalid recipient: ${id}`);
+        }
+
+        return newList;
+    }
+
+    async verifyDmail(message: DmailMessage): Promise<DmailMessage> {
+        const to = await this.verifyRecipientList(message.to);
+        const cc = await this.verifyRecipientList(message.cc);
+
+        if (to.length === 0) {
+            throw new InvalidParameterError('dmail.to');
+        }
+
+        if (!message.subject || typeof message.subject !== 'string' || message.subject.trim() === '') {
+            throw new InvalidParameterError('dmail.subject');
+        }
+
+        if (!message.body || typeof message.body !== 'string' || message.body.trim() === '') {
+            throw new InvalidParameterError('dmail.body');
+        }
+
+        return {
+            ...message,
+            to,
+            cc,
+        };
+    }
+
+    async createDmail(
+        message: DmailMessage,
+        options: VaultOptions = {}
+    ): Promise<string> {
+        const dmail = await this.verifyDmail(message);
+        const did = await this.createVault(options);
+
+        for (const toDID of dmail.to) {
+            await this.addVaultMember(did, toDID);
+        }
+
+        for (const ccDID of dmail.cc) {
+            await this.addVaultMember(did, ccDID);
+        }
+
+        const buffer = Buffer.from(JSON.stringify({ dmail }), 'utf-8');
+        await this.addVaultItem(did, DmailTags.DMAIL, buffer);
+        await this.fileDmail(did, [DmailTags.DRAFT]);
+
+        return did;
+    }
+
+    async updateDmail(
+        did: string,
+        message: DmailMessage
+    ): Promise<boolean> {
+        const dmail = await this.verifyDmail(message);
+
+        for (const toDID of dmail.to) {
+            await this.addVaultMember(did, toDID);
+        }
+
+        for (const ccDID of dmail.cc) {
+            await this.addVaultMember(did, ccDID);
+        }
+
+        const buffer = Buffer.from(JSON.stringify({ dmail }), 'utf-8');
+        return this.addVaultItem(did, DmailTags.DMAIL, buffer);
+    }
+
+    async sendDmail(did: string): Promise<string | null> {
+        const dmail = await this.getDmailMessage(did);
+
+        if (!dmail) {
+            return null;
+        }
+
+        const registry = this.ephemeralRegistry;
+        const validUntil = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(); // Default to 7 days
+        const message: NoticeMessage = {
+            to: [...dmail.to, ...dmail.cc],
+            dids: [did],
+        };
+
+        const notice = await this.createNotice(message, { registry, validUntil });
+
+        if (notice) {
+            await this.fileDmail(did, [DmailTags.SENT]);
+        }
+
+        return notice;
+    }
+
+    async getDmailMessage(did: string, options?: ResolveDIDOptions): Promise<DmailMessage | null> {
+        const isVault = await this.testVault(did, options);
+
+        if (!isVault) {
+            return null;
+        }
+
+        const buffer = await this.getVaultItem(did, DmailTags.DMAIL, options);
+
+        if (!buffer) {
+            return null;
+        }
+
+        try {
+            const data = JSON.parse(buffer.toString('utf-8'));
+            return data.dmail as DmailMessage;
+        }
+        catch (error) {
+            return null;
+        }
+    }
+
+    async listDmailAttachments(did: string, options?: ResolveDIDOptions): Promise<Record<string, any>> {
+        let items = await this.listVaultItems(did, options);
+
+        delete items[DmailTags.DMAIL]; // Remove the dmail item itself from attachments
+
+        return items;
+    }
+
+    async addDmailAttachment(
+        did: string,
+        name: string,
+        buffer: Buffer
+    ): Promise<boolean> {
+        if (name === DmailTags.DMAIL) {
+            throw new InvalidParameterError('Cannot add attachment with reserved name "dmail"');
+        }
+
+        return this.addVaultItem(did, name, buffer);
+    }
+
+    async removeDmailAttachment(
+        did: string,
+        name: string
+    ): Promise<boolean> {
+        if (name === DmailTags.DMAIL) {
+            throw new InvalidParameterError('Cannot remove attachment with reserved name "dmail"');
+        }
+
+        return this.removeVaultItem(did, name);
+    }
+
+    async getDmailAttachment(
+        did: string,
+        name: string
+    ): Promise<Buffer | null> {
+        return this.getVaultItem(did, name);
+    }
+
+    async importDmail(did: string): Promise<boolean> {
+        const dmail = await this.getDmailMessage(did);
+
+        if (!dmail) {
+            return false;
+        }
+
+        return this.fileDmail(did, [DmailTags.INBOX, DmailTags.UNREAD]);
+    }
+
+    async verifyDIDList(didList: string[]): Promise<string[]> {
+        if (!Array.isArray(didList)) {
+            throw new InvalidParameterError('didList');
+        }
+
+        for (const did of didList) {
+            if (!isValidDID(did)) {
+                throw new InvalidParameterError(`Invalid DID: ${did}`);
+            }
+        }
+
+        return didList;
+    }
+
+    async verifyNotice(notice: NoticeMessage): Promise<NoticeMessage> {
+        const to = await this.verifyRecipientList(notice.to);
+        const dids = await this.verifyDIDList(notice.dids);
+
+        if (to.length === 0) {
+            throw new InvalidParameterError('notice.to');
+        }
+
+        if (dids.length === 0) {
+            throw new InvalidParameterError('notice.dids');
+        }
+
+        return { to, dids };
+    }
+
+    async createNotice(
+        message: NoticeMessage,
+        options: CreateAssetOptions = {}
+    ): Promise<string> {
+        const notice = await this.verifyNotice(message);
+        return this.createAsset({ notice }, options);
+    }
+
+    async updateNotice(
+        id: string,
+        message: NoticeMessage,
+    ): Promise<boolean> {
+        const notice = await this.verifyNotice(message);
+        return this.mergeData(id, { notice });
+    }
+
+    async addToNotices(
+        did: string,
+        tags: string[]
+    ): Promise<boolean> {
+        const verifiedTags = this.verifyTagList(tags);
+        await this.mutateWallet(async (wallet) => {
+            const id = await this.fetchIdInfo(undefined, wallet);
+            if (!id.notices) id.notices = {};
+            id.notices[did] = { tags: verifiedTags };
+        });
+        return true;
+    }
+
+    async importNotice(did: string): Promise<boolean> {
+        const wallet = await this.loadWallet();
+        const id = await this.fetchIdInfo(undefined, wallet);
+
+        if (id.notices && id.notices[did]) {
+            return true; // Already imported
+        }
+
+        const asset = await this.resolveAsset(did) as { notice?: NoticeMessage };
+
+        if (!asset || !asset.notice) {
+            return false; // Not a notice
+        }
+
+        if (!asset.notice.to.includes(id.did)) {
+            return false; // Not for this user
+        }
+
+        for (const noticeDID of asset.notice.dids) {
+            const dmail = await this.getDmailMessage(noticeDID);
+
+            if (dmail) {
+                const imported = await this.importDmail(noticeDID);
+
+                if (imported) {
+                    await this.addToNotices(did, [NoticeTags.DMAIL]);
+                }
+
+                continue;
+            }
+
+            const isBallot = await this.isBallot(noticeDID);
+
+            if (isBallot) {
+                let imported = false;
+                try {
+                    imported = await this.updatePoll(noticeDID);
+                } catch { }
+
+                if (imported) {
+                    await this.addToNotices(did, [NoticeTags.BALLOT]);
+                }
+
+                continue;
+            }
+
+            const poll = await this.getPoll(noticeDID);
+
+            if (poll) {
+                const names = await this.listAliases();
+                if (!Object.values(names).includes(noticeDID)) {
+                    await this.addUnaliasedPoll(noticeDID, poll.name);
+                }
+                await this.addToNotices(did, [NoticeTags.POLL]);
+
+                continue;
+            }
+
+            const isCredential = await this.acceptCredential(noticeDID);
+
+            if (isCredential) {
+                await this.addToNotices(did, [NoticeTags.CREDENTIAL]);
+                continue;
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    async searchNotices(): Promise<boolean> {
+        const id = await this.fetchIdInfo();
+
+        if (!id.notices) {
+            id.notices = {};
+        }
+
+        // Search for all notice DIDs sent to the current ID
+        const where = {
+            "notice.to[*]": {
+                "$in": [id.did]
+            }
+        };
+
+        let notices;
+
+        try {
+            // TBD search engine should not return expired notices
+            notices = await this.gatekeeper.search({ where });
+        }
+        catch (error) {
+            throw new KeymasterError('Failed to search for notices');
+        }
+
+        for (const notice of notices) {
+            if (notice in id.notices) {
+                continue; // Already imported
+            }
+
+            try {
+                await this.importNotice(notice);
+            } catch (error) {
+                continue; // Skip if notice is expired or invalid
+            }
+        }
+
+        return true;
+    }
+
+    async cleanupNotices(): Promise<boolean> {
+        await this.mutateWallet(async (wallet) => {
+            const id = await this.fetchIdInfo(undefined, wallet);
+            if (!id.notices) {
+                return;
+            }
+
+            for (const nDid of Object.keys(id.notices)) {
+                try {
+                    const asset = await this.resolveAsset(nDid) as { notice?: NoticeMessage };
+                    if (!asset || !asset.notice) {
+                        delete id.notices[nDid]; // revoked or invalid
+                    }
+                } catch {
+                    delete id.notices[nDid]; // expired/unresolvable
+                }
+            }
+        });
+        return true;
+    }
+
+    async refreshNotices(): Promise<boolean> {
+        await this.searchNotices();
+        return this.cleanupNotices();
+    }
+
+    async exportEncryptedWallet(): Promise<WalletEncFile> {
+        const wallet = await this.loadWallet();
+        return this.encryptWalletForStorage(wallet);
+    }
+
+    private async isBallot(ballotDid: string): Promise<boolean> {
+        let payload: any;
+        try {
+            payload = await this.decryptJSON(ballotDid);
+        } catch {
+            return false;
+        }
+
+        return payload && typeof payload.poll === "string" && typeof payload.vote === "number";
+    }
+
+    private async addUnaliasedPoll(did: string, name?: string): Promise<void> {
+        const baseName = name || did.slice(-32);
+        const aliases = await this.listAliases();
+
+        let candidate = baseName;
+        let suffix = 2;
+
+        while (candidate in aliases) {
+            if (aliases[candidate] === did) {
+                return; // Already aliased to this DID
+            }
+            candidate = `${baseName}-${suffix}`;
+            suffix++;
+        }
+
+        try {
+            await this.addAlias(candidate, did);
+        } catch { }
+    }
+
+    private async getHDKeyFromCacheOrMnemonic(wallet: WalletFile) {
+        if (this._hdkeyCache) {
+            return this._hdkeyCache;
+        }
+
+        const mnemonic = await this.getMnemonicForDerivation(wallet);
+        this._hdkeyCache = this.cipher.generateHDKey(mnemonic);
+        return this._hdkeyCache;
+    }
+
+    private async encryptWalletForStorage(decrypted: WalletFile): Promise<WalletEncFile> {
+        const { version, seed, ...rest } = decrypted;
+
+        const safeSeed: Seed = { mnemonicEnc: seed.mnemonicEnc };
+
+        const hdkey = await this.getHDKeyFromCacheOrMnemonic(decrypted);
+        const { publicJwk } = this.cipher.generateJwk(hdkey.privateKey!);
+
+        const plaintext = JSON.stringify(rest);
+        const enc = this.cipher.encryptMessage(publicJwk, plaintext);
+
+        return { version: version!, seed: safeSeed, enc };
+    }
+
+    private async decryptWalletFromStorage(stored: WalletEncFile): Promise<WalletFile> {
+        let mnemonic: string;
+        try {
+            mnemonic = await decryptWithPassphrase(stored.seed.mnemonicEnc!, this.passphrase);
+        } catch (error: any) {
+            const msg = error?.message || '';
+            // OperationError: Web Crypto API (legacy); 'invalid ghash tag': @noble/ciphers
+            if (error?.name === 'OperationError' || msg.includes('invalid ghash tag')) {
+                throw new KeymasterError('Incorrect passphrase.');
+            }
+            throw error;
+        }
+
+        this._hdkeyCache = this.cipher.generateHDKey(mnemonic);
+        const { publicJwk, privateJwk } = this.cipher.generateJwk(this._hdkeyCache.privateKey!);
+
+        const plaintext = this.cipher.decryptMessage(privateJwk, stored.enc, publicJwk);
+        const data = JSON.parse(plaintext);
+
+        const wallet: WalletFile = { version: stored.version, seed: stored.seed, ...data };
+        return wallet;
+    }
+
+    private async decryptWallet(wallet: any): Promise<WalletFile> {
+        if (isWalletEncFile(wallet)) {
+            wallet = await this.decryptWalletFromStorage(wallet);
+        }
+
+        if (!isWalletFile(wallet)) {
+            throw new KeymasterError("Unsupported wallet version.");
+        }
+
+        return wallet;
+    }
+
+    private async upgradeWallet(wallet: any): Promise<WalletFile> {
+        if (wallet.version === 1) {
+            if (wallet.names && !wallet.aliases) {
+                wallet.aliases = wallet.names;
+                delete wallet.names;
+            }
+            wallet.version = 2;
+        }
+
+        if (wallet.version !== 2) {
+            throw new KeymasterError("Unsupported wallet version.");
+        }
+
+        return wallet;
+    }
+}
